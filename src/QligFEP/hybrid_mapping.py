@@ -263,8 +263,22 @@ def hybrid_core_mapping(
         if not flips:
             break
         for c in flips:
-            logger.info(f"Unmapping {lig_a.atoms[c].name}: chirality inverted between {lig_a.name} and {lig_b.name}")
-            mapping.pop(c, None)
+            # Usually a permutation of equivalent hydrogens (e.g. a methyl becoming a CH-R);
+            # unmapping those keeps the heavy-atom core. Otherwise drop the centre itself.
+            mapped_h = [
+                x
+                for bond in lig_a.bonds
+                if c in bond
+                for x in bond
+                if x != c and x in mapping and lig_a.atoms[x].element == "H"
+            ]
+            drop = mapped_h or [c]
+            logger.info(
+                f"Chirality around {lig_a.atoms[c].name} is inverted between {lig_a.name} and {lig_b.name}; "
+                f"unmapping {[lig_a.atoms[x].name for x in drop]}"
+            )
+            for x in drop:
+                mapping.pop(x, None)
     check_min_mapped_heavy_atoms(lig_a, lig_b, mapping)
     check_single_triple_bonds(mol_a, mol_b, mapping)
     logger.info(
