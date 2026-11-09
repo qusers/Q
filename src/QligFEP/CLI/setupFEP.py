@@ -56,6 +56,10 @@ def create_call(**kwargs):
         template += " -sc {softcore_method}"
     if "charge_method" in kwargs and kwargs["charge_method"] != "ion_match":
         template += " -cm {charge_method}"
+    if kwargs.get("hybrid_topology"):
+        template += " -ht {hybrid_topology}"
+    if kwargs.get("hybrid_max_distance") is not None:
+        template += " -hmd {hybrid_max_distance}"
     return template.format(**kwargs)
 
 
@@ -166,6 +170,8 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
                 protein_charge=protein_charge,
                 softcore_method=args.softcore_method,
                 charge_method=args.charge_method,
+                hybrid_topology=args.hybrid_topology,
+                hybrid_max_distance=args.hybrid_max_distance,
             )
             command = create_call(**call_kwargs)
             logger.info(f"Submitting the command:\n{command}")

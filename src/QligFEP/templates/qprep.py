@@ -5,6 +5,7 @@ and protein preparation workflows.
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass
@@ -13,7 +14,7 @@ class QprepFEPParameters:
 
     ff_lib: str  # Force field library (e.g., "qamber14.lib")
     lig1_lib: str  # Ligand 1 library file
-    lig2_lib: str  # Ligand 2 library file (renumbered)
+    lig2_lib: Optional[str]  # Ligand 2 library file (renumbered); None for a hybrid topology
     ligand_prm: str  # Merged parameter file
     ligand_pdb: str  # Combined ligand PDB
     center: str  # Center of geometry "x y z"
@@ -70,7 +71,7 @@ def render_qprep_fep_input(params: QprepFEPParameters) -> str:
     lines = [
         f"rl {params.ff_lib}",
         f"rl {params.lig1_lib}",
-        f"rl {params.lig2_lib}",
+        *([f"rl {params.lig2_lib}"] if params.lig2_lib else []),
         f"rprm {params.ligand_prm}",
         "! TO DO Change if protein system is used",
         f"rp {params.ligand_pdb}",

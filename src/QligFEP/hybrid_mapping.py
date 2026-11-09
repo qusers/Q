@@ -23,8 +23,9 @@ Q-specific (both modes)
     with a 1.2 A cutoff for ring atoms, no element filter, no complete-ring requirement and
     a chirality filter. We approximate it with Kartograf at a 1.2 A cutoff without the
     exact-ring-match filter, then reject mapped tetrahedral centres whose chirality flips.
-    Changing X-H bonds stay mapped (timemachine has no constraints); Q keeps them rigid with
-    lambda-weighted ``[shake_constraints]``.
+    Deviation: timemachine keeps H atoms mapped when their X-H length changes (it has no
+    constraints); Q SHAKEs X-H bonds with a length fixed at the start of each run, so such
+    hydrogens are demapped as in OpenFE.
 """
 
 from __future__ import annotations
@@ -251,8 +252,10 @@ def hybrid_core_mapping(
         mapping = kartograf_mapping(mol_a, mol_b, mode, atom_max_distance)
     n_initial = len(mapping)
     mapping = drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping)
-    if mode == "openfe":
-        mapping = demap_changing_hydrogen_bonds(lig_a, lig_b, mapping)
+    # OpenFE does this because of constraints. timemachine has no constraints, but Q SHAKEs
+    # X-H bonds and only sets the constraint length once (at the start of a run), which
+    # would be wrong during non-equilibrium switching, so we demap in both modes.
+    mapping = demap_changing_hydrogen_bonds(lig_a, lig_b, mapping)
     for _ in range(lig_a.n_atoms):
         mapping = enforce_core_bonds(lig_a, lig_b, mapping)
         mapping = largest_connected_core(lig_a, mapping)

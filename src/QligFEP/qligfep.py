@@ -1,11 +1,12 @@
 import contextlib
 import glob
+import json
 import os
 import re
 import shutil
 import stat
 from pathlib import Path
-from typing import Literal, Optional, Union
+from typing import Callable, Literal, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -110,6 +111,8 @@ class QligFEP:
         neq_schedule: Literal["sigmoidal", "linear"] = "sigmoidal",
         protein_charge: Optional[int] = None,
         charge_method: str = "ion_match",
+        hybrid_topology: Optional[Literal["openfe", "tmd"]] = None,
+        hybrid_max_distance: Optional[float] = None,
     ):
         self.timestep = timestep
         self.lig1 = lig1
@@ -166,6 +169,13 @@ class QligFEP:
         self.counter_water_atoms: list = []
         # VdW lines for ion + water atom types, written into the FEP file.
         self.counter_ion_vdw: list = []
+        # Hybrid (single-residue) topology instead of the default dual topology.
+        if hybrid_topology is not None and hybrid_topology not in ("openfe", "tmd"):
+            raise ValueError(f"hybrid_topology={hybrid_topology!r} not in ('openfe', 'tmd')")
+        self.hybrid_topology = hybrid_topology
+        self.hybrid_max_distance = hybrid_max_distance
+        self.hybrid = None
+        self.hybrid_writer = None
 
         if self.system == "protein":
             # Get last atom and residue from complexfile!
@@ -381,11 +391,27 @@ class QligFEP:
         return FEP_vdw
 
     def write_FEP_file(
-        self, change_charges, change_vdw, FEP_vdw, writedir, lig_size1, lig_size2, softcore_method="standard"
+        self,
+        change_charges,
+        change_vdw,
+        FEP_vdw,
+        writedir,
+        lig_size1,
+        lig_size2,
+        softcore_method="standard",
+        softcore: Optional[list[tuple[str, str]]] = None,
+        extra_sections: Optional[Callable[[int], str]] = None,
     ):
+        """Write FEP1.fep.
+
+        Args:
+            softcore: per-Q-atom (state 1, state 2) softcore values. Defaults to the dual-topology
+                layout: ligand 1 atoms `0 20`, ligand 2 atoms `20 0`.
+            extra_sections: callable receiving the final topology atom offset and returning extra
+                FEP sections (e.g. the bonded changes of a hybrid topology) appended to the file.
+        """
         lig_size1 = int(lig_size1)
         lig_size2 = int(lig_size2)
-        lig_tot = lig_size1 + lig_size2
         exclude_residues = ["HOH", "LIG", "LID", COUNTER_WATER_RESNAME]
         if self.system == "water" and self.n_counter_ions > 0 and self.ion_type:
             # Method 1 (real ion in water leg) excludes the ion residue too.
@@ -448,11 +474,10 @@ class QligFEP:
 
             outfile.write("[softcore]\n")
             # ADD softcore
-            for i in range(1, lig_size1 + 1):
-                outfile.write("{:<5}{:>10}{:>10}\n".format(str(i), "0", "20"))
-
-            for i in range(1 + lig_size1, lig_tot + 1):
-                outfile.write("{:<5}{:>10}{:>10}\n".format(str(i), "20", "0"))
+            if softcore is None:
+                softcore = [("0", "20")] * lig_size1 + [("20", "0")] * lig_size2
+            for i, (sc1, sc2) in enumerate(softcore, start=1):
+                outfile.write("{:<5}{:>10}{:>10}\n".format(str(i), sc1, sc2))
             if self.counter_water_atoms:
                 q_idx = total_atoms
                 for cw in self.counter_water_atoms:
@@ -476,6 +501,144 @@ class QligFEP:
                     for qatom in cw["qatoms"]:
                         q_idx += 1
                         outfile.write(f"{q_idx:<5}{qatom['type_s1']:>10}{qatom['type_s2']:>10}\n")
+
+            if extra_sections is not None:
+                outfile.write("\n\n")
+                outfile.write(extra_sections(self.atomoffset))
+
+    # ------------------------------------------------------------------ hybrid topology
+    @property
+    def is_hybrid(self) -> bool:
+        return self.hybrid_topology is not None
+
+    @property
+    def hybrid_lib_fname(self) -> str:
+        return f"{self.lig1}_{self.lig2}_hybrid.lib"
+
+    def setup_hybrid_topology(self, writedir: str) -> None:
+        """Build the hybrid topology and write its .lib, merged .prm, PDB and mapping JSON.
+
+        Replaces :meth:`read_files`, :meth:`change_lib`, :meth:`change_prm` and
+        :meth:`merge_pdbs` of the dual-topology setup. Needs ``{lig}.lib/.prm/.pdb/.sdf``
+        for both ligands in the working directory; the .sdf files are used for the atom
+        mapping (see :mod:`QligFEP.hybrid_mapping`).
+        """
+        from .hybrid_mapping import hybrid_core_mapping
+        from .hybrid_topology import (
+            HybridTopology,
+            HybridWriter,
+            improper_potential,
+            read_ligand_parameters,
+        )
+
+        root = Path(self.rootdir)
+        writedir = Path(writedir)
+        lig_a = read_ligand_parameters(self.lig1, root)
+        lig_b = read_ligand_parameters(self.lig2, root)
+        self.charge_lig1 = round(lig_a.charge)
+        self.charge_lig2 = round(lig_b.charge)
+        self.same_charge = self.charge_lig1 == self.charge_lig2
+        if not self.same_charge and self.charge_method != "none":
+            raise NotImplementedError(
+                f"Hybrid topologies do not support charge-changing edges with charge_method="
+                f"{self.charge_method!r} yet ({self.lig1}: {self.charge_lig1:+d}, {self.lig2}: "
+                f"{self.charge_lig2:+d}). Use the dual topology, or --charge-method none."
+            )
+        sdfs = [root / f"{lig}.sdf" for lig in (self.lig1, self.lig2)]
+        missing = [str(p) for p in sdfs if not p.exists()]
+        if missing:
+            raise FileNotFoundError(f"Hybrid topologies need the ligand .sdf files for the atom mapping: {missing}")
+
+        mapping = hybrid_core_mapping(
+            lig_a, lig_b, sdfs[0], sdfs[1], self.hybrid_topology, atom_max_distance=self.hybrid_max_distance
+        )
+        hybrid = HybridTopology(
+            lig_a,
+            lig_b,
+            mapping,
+            mode=self.hybrid_topology,
+            periodic_impropers=improper_potential(self.prm_file) == "periodic",
+        )
+        writer = HybridWriter(hybrid)
+        writer.check_type_clashes(self.prm_file)
+        logger.info(hybrid.summary())
+
+        (writedir / self.hybrid_lib_fname).write_text(writer.lib_text())
+        writer.write_merged_prm(self.prm_file, writedir / f"{self.FF}_{self.lig1}_{self.lig2}_merged.prm")
+        self._write_hybrid_pdb(writedir, writer)
+        (writedir / "hybrid_mapping.json").write_text(json.dumps(self._hybrid_mapping_record(hybrid), indent=2))
+        self.hybrid = hybrid
+        self.hybrid_writer = writer
+
+    def _hybrid_mapping_record(self, hybrid) -> dict:
+        atoms = []
+        for atom in hybrid.atoms:
+            atoms.append(
+                {
+                    "hybrid_index": atom.index + 1,
+                    "name": atom.name,
+                    "class": {"core": "core", "A": f"unique_{self.lig1}", "B": f"unique_{self.lig2}"}[atom.origin],
+                    f"{self.lig1}_atom": hybrid.lig_a.atoms[atom.a_idx].name if atom.a_idx is not None else None,
+                    f"{self.lig2}_atom": hybrid.lig_b.atoms[atom.b_idx].name if atom.b_idx is not None else None,
+                }
+            )
+        record = {"mode": hybrid.mode, "lig1": self.lig1, "lig2": self.lig2, "atoms": atoms}
+        if hybrid.dummy_groups:
+            record["dummy_groups"] = [
+                {
+                    "ligand": self.lig1 if g.side == "A" else self.lig2,
+                    "atoms": sorted(hybrid.atoms[x].name for x in g.atoms),
+                    "bond_anchor": hybrid.atoms[g.bond_anchor].name,
+                    "angle_anchor": hybrid.atoms[g.angle_anchor].name if g.angle_anchor is not None else None,
+                }
+                for g in hybrid.dummy_groups
+            ]
+        return record
+
+    def _write_hybrid_pdb(self, writedir: Path, writer) -> None:
+        protein_contents = ""
+        occupied = []
+        if self.system == "protein":
+            protein_contents = Path("protein.pdb").read_text()
+            occupied = [
+                (a[8], a[9], a[10]) for a in map(pdb_parse_in, protein_contents.splitlines()) if isinstance(a, list)
+            ]
+        hybrid = writer.h
+        shift = shift_from_ligand_collision([tuple(a.coord) for a in hybrid.atoms], occupied) if occupied else 0.0
+        for atom in hybrid.atoms:
+            atom.coord = atom.coord + shift
+        lines = writer.pdb_lines(atom_offset=self.atomoffset, resnr=self.residueoffset + 1)
+        with open(writedir / self.pdb_fname, "w") as outfile:
+            if protein_contents:
+                outfile.write(protein_contents)
+                if not protein_contents.endswith("\n"):
+                    outfile.write("\n")
+            outfile.write("\n".join(lines) + "\n")
+        self.residueoffset += 1
+
+    def write_hybrid_FEP_file(self, writedir: str, softcore_method: str = "standard") -> None:
+        """Write FEP1.fep for the hybrid topology: per-atom state types/charges, softcore only
+        on unique atoms (in the state where they vanish), plus the bonded changes."""
+        writer, hybrid = self.hybrid_writer, self.hybrid
+        charges, types, softcore = [], [], []
+        sc_values = {"core": ("0", "0"), "A": ("0", "20"), "B": ("20", "0")}
+        for atom in hybrid.atoms:
+            q1, q2 = writer.charges(atom.index)
+            t1, t2 = writer.state_types(atom.index)
+            charges.append([atom.index + 1, f"{q1:.5f}", f"{q2:.5f}"])
+            types.append([atom.index + 1, t1, t2])
+            softcore.append(sc_values[atom.origin])
+        self.write_FEP_file(
+            charges,
+            types,
+            writer.fep_vdw_lines(),
+            writedir,
+            hybrid.n_atoms,
+            0,
+            softcore_method=softcore_method,
+            softcore=softcore,
+            extra_sections=writer.fep_bonded_sections,
+        )
 
     def merge_pdbs(self, writedir):
         replacements = {}
@@ -941,6 +1104,9 @@ class QligFEP:
         Returns:
             list: list of overlapping atoms.
         """
+        if self.is_hybrid:
+            logger.info("Hybrid topology: the core is shared, so no inter-ligand distance restraints are set")
+            return []
         pdbfile = writedir + f"/inputfiles/{self.lig1}_{self.lig2}.pdb"
         if self.system == "protein":
             pdb_df = read_pdb_to_dataframe(Path(pdbfile).parent / "top_p.pdb")
@@ -1795,8 +1961,8 @@ class QligFEP:
 
         params = QprepFEPParameters(
             ff_lib=self.lib_file,
-            lig1_lib=self.lig1 + ".lib",
-            lig2_lib=self.lig2 + "_renumber.lib",
+            lig1_lib=self.hybrid_lib_fname if self.is_hybrid else self.lig1 + ".lib",
+            lig2_lib=None if self.is_hybrid else self.lig2 + "_renumber.lib",
             ligand_prm=self.FF + "_" + self.lig1 + "_" + self.lig2 + "_merged.prm",
             ligand_pdb=self.lig1 + "_" + self.lig2 + ".pdb",
             center=center,

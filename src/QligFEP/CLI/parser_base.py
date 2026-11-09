@@ -325,6 +325,35 @@ def parse_arguments(program: str) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "-ht",
+        "--hybrid-topology",
+        dest="hybrid_topology",
+        type=str,
+        default=None,
+        choices=["openfe", "tmd"],
+        help=(
+            "Build a hybrid (single-residue) topology instead of the default dual topology. Mapped "
+            "atoms are shared and change atom type/charge between states (e.g. `C  C` instead of "
+            "`C  DUM` in the FEP file); only unmapped atoms become dummies, and no inter-ligand "
+            "distance restraints are needed. 'openfe' follows OpenFE's HybridTopologyFactory (Kartograf "
+            "mapping, all bonded terms of dummy atoms kept). 'tmd' follows timemachine's SingleTopology "
+            "(dummy groups hang from a single core anchor; their torsions are switched off). Requires "
+            "the ligand .sdf files. Defaults to None (dual topology)."
+        ),
+    )
+    parser.add_argument(
+        "-hmd",
+        "--hybrid-max-distance",
+        dest="hybrid_max_distance",
+        type=float,
+        default=None,
+        help=(
+            "Hybrid topology only: maximum distance (A) between atoms mapped into the shared core. "
+            "Defaults to 0.95 for `openfe` (Kartograf/OpenFE default) and 1.2 for `tmd` (timemachine's "
+            "ring cutoff)."
+        ),
+    )
+    parser.add_argument(
         "-cm",
         "--charge-method",
         dest="charge_method",

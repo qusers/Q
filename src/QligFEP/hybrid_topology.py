@@ -54,8 +54,11 @@ How Q applies the bonded changes
   ligand parameters use the periodic form ``k(1 + cos(2*phi - phi0))``. For periodic
   improper force fields a changing improper is therefore removed from the topology through
   ``[change_impropers]`` (code ``0 0``) and re-added as a multiplicity-2 Q-torsion.
-* Q does not SHAKE redefined bonds. Changing X-H bonds are therefore also written to
-  ``[shake_constraints]`` with their per-state equilibrium lengths.
+* Q does not SHAKE redefined bonds. Redefined X-H bonds are therefore also written to
+  ``[shake_constraints]``. The mapping step unmaps hydrogens whose X-H length changes
+  (see :mod:`QligFEP.hybrid_mapping`), so these constraints have the same length in both
+  states and stay valid when lambda changes during a run (NEQ switching).
+* Unique-A x unique-B pairs are listed in ``[excluded_pairs]`` for both states.
 """
 
 from __future__ import annotations
@@ -589,6 +592,15 @@ def validate_mapping(lig_a: LigandParameters, lig_b: LigandParameters, mapping: 
 # --------------------------------------------------------------------------------------
 
 
+def improper_potential(ff_prm: str | Path) -> str:
+    """``improper_potential`` option of a Q force-field .prm (``periodic`` or ``harmonic``)."""
+    for line in _sections(Path(ff_prm)).get("options", []):
+        parts = line.split()
+        if parts and parts[0] == "improper_potential":
+            return parts[1].lower()
+    return "harmonic"  # Q's default
+
+
 def hybrid_type(h: int, state: Literal["A", "B"] = "A") -> str:
     prefix = HYBRID_TYPE_PREFIX_A if state == "A" else HYBRID_TYPE_PREFIX_B
     return f"{prefix}{h + 1}"
@@ -626,6 +638,26 @@ class HybridWriter:
         qb = self.h.lig_b.atoms[atom.b_idx].charge if atom.b_idx is not None else 0.0
         return qa, qb
 
+    def mass(self, h: int) -> float:
+        """Lambda-independent topology mass. Unique atoms keep their own mass; core atoms
+        take the mean of both end states (OpenFE's ``HybridTopologyFactory``) or the larger
+        one (timemachine's ``combine_masses``)."""
+        atom = self.h.atoms[h]
+        if atom.origin != "core":
+            return float(self._vdw_a(h)[5])
+        m_a, m_b = float(self._vdw_a(h)[5]), float(self._vdw_b(h)[5])
+        return max(m_a, m_b) if self.h.mode == "tmd" else 0.5 * (m_a + m_b)
+
+    def excluded_pairs(self) -> list[tuple[int, int]]:
+        """Every unique-A x unique-B pair (0-based hybrid indices).
+
+        Q already zeroes these pairs in each state because one partner is always ``DUM``,
+        but both reference codes exclude them explicitly at every lambda, so we do too.
+        """
+        uniq_a = [a.index for a in self.h.atoms if a.origin == "A"]
+        uniq_b = [a.index for a in self.h.atoms if a.origin == "B"]
+        return [(i, j) for i in uniq_a for j in uniq_b]
+
     def state_types(self, h: int) -> tuple[str, str]:
         atom = self.h.atoms[h]
         if atom.origin == "A":
@@ -652,7 +684,9 @@ class HybridWriter:
         lines = [f"{{{self.resname}}}    ! hybrid {self.h.lig_a.name} -> {self.h.lig_b.name} ({self.h.mode})", ""]
         lines.append("[atoms]")
         for atom in self.h.atoms:
-            q = self.charges(atom.index)[0 if atom.a_idx is not None else 1]
+            # Topology charges are those of state 1 (unique-B atoms carry 0), so the topology's
+            # net charge is ligand A's; the FEP file sets the per-state charges anyway.
+            q = self.charges(atom.index)[0]
             lines.append(f"{atom.index + 1:>4}   {atom.name:<9} {types[atom.index]:<12} {q:>10.4f}")
         lines.append("")
         lines.append("[bonds]")
@@ -672,7 +706,8 @@ class HybridWriter:
         types = self.topology_types()
         blocks: dict[str, list[str]] = {"vdw": [], "bonds": [], "angle": [], "torsion": [], "improper": []}
         for atom in self.h.atoms:
-            vals = self._vdw_a(atom.index)
+            vals = list(self._vdw_a(atom.index))
+            vals[5] = f"{self.mass(atom.index):.4f}"
             blocks["vdw"].append(f"{types[atom.index]:<12}" + "".join(f"{v:>12}" for v in vals))
 
         def tnames(atoms):
@@ -846,6 +881,11 @@ class HybridWriter:
             out += ["", "[change_impropers]"] + imp_lines + [""]
         if shake_lines:
             out += ["[shake_constraints]"] + shake_lines + [""]
+        excluded = self.excluded_pairs()
+        if excluded:
+            out.append("[excluded_pairs]")
+            out += [f"{topo(i):>6}{topo(j):>6}     1     1" for i, j in excluded]
+            out.append("")
         return "\n".join(out)
 
 

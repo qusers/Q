@@ -52,6 +52,8 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
             "neq_schedule": args.neq_schedule,
             "softcore_method": args.softcore_method,
             "charge_method": args.charge_method,
+            "hybrid_topology": args.hybrid_topology,
+            "hybrid_max_distance": args.hybrid_max_distance,
         }
         if args.protein_charge is not None:
             param_dict["protein_charge"] = args.protein_charge
@@ -96,6 +98,9 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
         elif k == "charge_method":
             if v != "ion_match":
                 command_str += f" --charge-method {v}"
+        elif k in ("hybrid_topology", "hybrid_max_distance"):
+            if v is not None:
+                command_str += f" --{k.replace('_', '-')} {v}"
         else:
             command_str += f" --{k} {v}"
     command_str += f" --restraint_method {args.restraint_method}"
@@ -108,20 +113,27 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
         )
     )
 
-    a = run.read_files()
-    changes_for_libfiles = a[0][1]
-    changes_for_prmfiles = a[0][1]
-    change_charges = a[1][0]
-    change_vdw = a[1][1]
-    lig_size1, lig_size2 = a[2][0], a[2][1]
+    if run.is_hybrid:
+        # Single residue: shared core + unique atoms of both ligands. lig_size1 is the
+        # number of hybrid atoms; there is no second ligand residue.
+        logger.debug(f"Building the {run.hybrid_topology} hybrid topology")
+        run.setup_hybrid_topology(inputdir)
+        lig_size1, lig_size2 = run.hybrid.n_atoms, 0
+    else:
+        a = run.read_files()
+        changes_for_libfiles = a[0][1]
+        changes_for_prmfiles = a[0][1]
+        change_charges = a[1][0]
+        change_vdw = a[1][1]
+        lig_size1, lig_size2 = a[2][0], a[2][1]
 
-    # Write the merged files
-    logger.debug("Writing changes on files")
-    run.change_lib(changes_for_libfiles, inputdir)
-    logger.debug("Changing parameters")
-    FEP_vdw = run.change_prm(changes_for_prmfiles, inputdir)
-    logger.debug("Writing PDB files")
-    run.merge_pdbs(inputdir)
+        # Write the merged files
+        logger.debug("Writing changes on files")
+        run.change_lib(changes_for_libfiles, inputdir)
+        logger.debug("Changing parameters")
+        FEP_vdw = run.change_prm(changes_for_prmfiles, inputdir)
+        logger.debug("Writing PDB files")
+        run.merge_pdbs(inputdir)
 
     # Dispatch on --charge-method for the pre-qprep step.
     # 'ion_match' places real Cl-/Na+ ions in the water-leg PDB before qprep.
@@ -161,15 +173,18 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
         run.update_counter_water_indices(inputdir)
 
     logger.debug("Writing FEP files")
-    run.write_FEP_file(
-        change_charges,
-        change_vdw,
-        FEP_vdw,
-        inputdir,
-        lig_size1,
-        lig_size2,
-        softcore_method=softcore_method,
-    )
+    if run.is_hybrid:
+        run.write_hybrid_FEP_file(inputdir, softcore_method=softcore_method)
+    else:
+        run.write_FEP_file(
+            change_charges,
+            change_vdw,
+            FEP_vdw,
+            inputdir,
+            lig_size1,
+            lig_size2,
+            softcore_method=softcore_method,
+        )
     overlapping_atoms = run.set_restraints(writedir, args.restraint_method, strict_check=True)
 
     if run.neq:
