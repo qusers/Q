@@ -354,6 +354,19 @@ def parse_arguments(program: str) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "-hbc",
+        "--hybrid-bond-changes",
+        dest="hybrid_bond_changes",
+        action="store_true",
+        default=False,
+        help=(
+            "Hybrid topology only: allow core atoms whose heavy-atom bonds differ between the ligands "
+            "(e.g. isopropyl -> cyclopropyl ring closure). Each such bond is switched on only in its own "
+            "state, and core pairs that are 1-2/1-3 in one state but would interact in the other are "
+            "excluded in both states. Off by default (OpenFE and timemachine both forbid it)."
+        ),
+    )
+    parser.add_argument(
         "-cm",
         "--charge-method",
         dest="charge_method",

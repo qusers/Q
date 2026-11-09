@@ -334,6 +334,14 @@ files. The atom mapping, and in `tmd` mode the dummy groups, are written to
 - a hydrogen whose X–H bond length changes is unmapped, because SHAKE lengths
   are fixed for each run.
 
+Add `--hybrid-bond-changes` to keep core atoms whose heavy-atom bonds differ
+between the ligands, for example an isopropyl → cyclopropyl ring closure. Each
+such bond is on only in its own state (`0 1` in `[change_bonds]`). Core pairs
+that are 1-2/1-3 in one state but would interact in the other are excluded in
+both states, so they never meet at bonded distance. Neither OpenFE nor
+timemachine allows this, so it is off by default. The changed bonds are listed
+in `hybrid_mapping.json`.
+
 Q mixes the two end-state energies linearly, so each mode reproduces the
 reference code's end states, not its intermediate-λ path. Charge-changing edges
 are not yet supported in hybrid mode unless `--charge-method none` is used.

@@ -384,19 +384,22 @@ class HybridTopology:
     mapping: dict[int, int]
     mode: HybridMode = "openfe"
     periodic_impropers: bool = True
+    allow_core_bond_changes: bool = False
     atoms: list[HybridAtom] = field(default_factory=list)
     a2h: dict[int, int] = field(default_factory=dict)
     b2h: dict[int, int] = field(default_factory=dict)
     terms: dict[str, list[TermState]] = field(default_factory=dict)
     anchors: dict[int, int] = field(default_factory=dict)
     dummy_groups: list = field(default_factory=list)
+    shortcut_pairs: dict = field(default_factory=dict)
 
     def __post_init__(self):
         if self.mode not in HYBRID_MODES:
             raise ValueError(f"Unknown hybrid topology mode {self.mode!r}; choose from {HYBRID_MODES}")
-        validate_mapping(self.lig_a, self.lig_b, self.mapping)
+        validate_mapping(self.lig_a, self.lig_b, self.mapping, self.allow_core_bond_changes)
         self._build_atoms()
         self._build_terms()
+        self._check_state_connectivity()
 
     # ---------------------------------------------------------------- atoms & graph
     def _build_atoms(self):
@@ -526,6 +529,82 @@ class HybridTopology:
             return True
         return tmd_keep_dummy_term(self, kind, atoms)
 
+    # ---------------------------------------------------------------- connectivity
+    def changed_core_bonds(self) -> list[TermState]:
+        """Core-core bonds that exist in only one end state."""
+        return [
+            t
+            for t in self.terms["bond"]
+            if (t.p1 is None) != (t.p2 is None) and all(self.origin(x) == "core" for x in t.atoms_s1)
+        ]
+
+    def _graph_distances(self, bonds, atoms, max_depth: int = 3) -> dict[frozenset, int]:
+        """Bond-count distances (<= max_depth) between ``atoms`` using ``bonds``."""
+        adj = adjacency(self.n_atoms, bonds)
+        dist: dict[frozenset, int] = {}
+        for start in atoms:
+            frontier, seen = {start}, {start}
+            for depth in range(1, max_depth + 1):
+                frontier = {n for x in frontier for n in adj[x] if n not in seen}
+                seen |= frontier
+                for n in frontier:
+                    if n in atoms and n != start:
+                        dist.setdefault(frozenset((start, n)), depth)
+        return dist
+
+    def state_distances(self) -> tuple[dict, dict, dict, dict]:
+        """Bond distances per state: physical (each ligand's own graph) and as Q sees them
+        (every bond that is active in that state, including dummy bonds)."""
+        real_a = {a.index for a in self.atoms if a.origin != "B"}
+        real_b = {a.index for a in self.atoms if a.origin != "A"}
+        phys_a = self._graph_distances([tuple(self.a2h[x] for x in b) for b in self.lig_a.bonds], real_a)
+        phys_b = self._graph_distances([tuple(self.b2h[x] for x in b) for b in self.lig_b.bonds], real_b)
+        q_a = self._graph_distances([t.atoms_s1 for t in self.terms["bond"] if t.p1 is not None], real_a)
+        q_b = self._graph_distances([t.atoms_s1 for t in self.terms["bond"] if t.p2 is not None], real_b)
+        return phys_a, phys_b, q_a, q_b
+
+    def bond_change_exclusions(self) -> list[tuple[int, int]]:
+        """Pairs that are 1-2/1-3 in one end state but would interact in the other.
+
+        With a changed core bond, two atoms can be bonded in A and non-bonded in B, so in
+        state B they would sit at a bond length from each other with full (or 1-4) Lennard-
+        Jones/Coulomb interactions. These pairs are excluded in both states, which removes
+        those (short-range, intramolecular) interactions from the physical end state where
+        they exist; the error is intramolecular and largely cancels between the two legs.
+        """
+        if not self.changed_core_bonds():
+            return []
+        phys_a, phys_b, _, _ = self.state_distances()
+        core = {a.index for a in self.atoms if a.origin == "core"}
+        pairs = []
+        for i, j in itertools.combinations(sorted(core), 2):
+            key = frozenset((i, j))
+            da, db = phys_a.get(key, 99), phys_b.get(key, 99)
+            if min(da, db) <= 2 and max(da, db) >= 3:
+                pairs.append((i, j))
+        return pairs
+
+    def _check_state_connectivity(self) -> None:
+        """Warn when Q will exclude/scale a pair that is not excluded in the physical ligand.
+
+        Q derives each state's exclusions from the bonds active in that state, so a dummy
+        group bonded to two core atoms (a partly mapped ring) creates a shortcut through the
+        dummy atoms. ``[excluded_pairs]`` can only add exclusions, so this cannot be fixed in
+        the FEP file; it is reported instead (it does not occur in ``tmd`` mode, where the
+        second junction bond is switched off in the dummy state).
+        """
+        phys_a, phys_b, q_a, q_b = self.state_distances()
+        self.shortcut_pairs = {}
+        for label, phys, q in (("A", phys_a, q_a), ("B", phys_b, q_b)):
+            bad = [k for k, d in q.items() if d < phys.get(k, 99) and phys.get(k, 99) >= 3 and d <= 3]
+            if bad:
+                self.shortcut_pairs[label] = bad
+                names = [tuple(self.atoms[x].name for x in sorted(k)) for k in bad[:6]]
+                logger.warning(
+                    f"{len(bad)} pair(s) of real atoms in state {label} are closer through dummy atoms than in "
+                    f"the physical ligand (e.g. {names}); Q will exclude or 1-4 scale them in that state"
+                )
+
     # ---------------------------------------------------------------- summaries
     def core_hybrid_indices(self) -> list[int]:
         return [a.index for a in self.atoms if a.origin == "core"]
@@ -563,13 +642,20 @@ def kabsch(mobile: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return rot, tc - mc @ rot.T
 
 
-def validate_mapping(lig_a: LigandParameters, lig_b: LigandParameters, mapping: dict[int, int]) -> None:
+def validate_mapping(
+    lig_a: LigandParameters,
+    lig_b: LigandParameters,
+    mapping: dict[int, int],
+    allow_core_bond_changes: bool = False,
+) -> None:
     """Check the invariants the hybrid construction relies on.
 
     * the mapping is injective and within range;
     * hydrogens are only mapped onto hydrogens (Q keeps one mass per atom and SHAKEs X-H);
     * two core atoms are bonded in A iff they are bonded in B, so the core keeps the same
-      bond graph (no ring breaking/forming inside the core).
+      bond graph (no ring breaking/forming inside the core). With
+      ``allow_core_bond_changes`` heavy-atom core bonds may differ (each one is then on only
+      in its own state); bonds to hydrogens must still be the same.
     """
     if len(set(mapping.values())) != len(mapping):
         raise ValueError("Atom mapping is not one-to-one")
@@ -586,7 +672,8 @@ def validate_mapping(lig_a: LigandParameters, lig_b: LigandParameters, mapping: 
     for i1, i2 in itertools.combinations(mapping, 2):
         in_a = frozenset((i1, i2)) in bonds_a
         in_b = frozenset((mapping[i1], mapping[i2])) in bonds_b
-        if in_a != in_b:
+        involves_h = "H" in (lig_a.atoms[i1].element, lig_a.atoms[i2].element)
+        if in_a != in_b and (involves_h or not allow_core_bond_changes):
             raise ValueError(
                 f"Core atoms {lig_a.atoms[i1].name}-{lig_a.atoms[i2].name} are bonded in only one ligand; "
                 "the mapping must preserve the core bond graph"
@@ -655,14 +742,16 @@ class HybridWriter:
         return max(m_a, m_b) if self.h.mode == "tmd" else 0.5 * (m_a + m_b)
 
     def excluded_pairs(self) -> list[tuple[int, int]]:
-        """Every unique-A x unique-B pair (0-based hybrid indices).
+        """Every unique-A x unique-B pair (0-based hybrid indices), plus the core pairs
+        whose 1-2/1-3 status changes because of a changed core bond
+        (:meth:`HybridTopology.bond_change_exclusions`).
 
         Q already zeroes these pairs in each state because one partner is always ``DUM``,
         but both reference codes exclude them explicitly at every lambda, so we do too.
         """
         uniq_a = [a.index for a in self.h.atoms if a.origin == "A"]
         uniq_b = [a.index for a in self.h.atoms if a.origin == "B"]
-        return [(i, j) for i in uniq_a for j in uniq_b]
+        return [(i, j) for i in uniq_a for j in uniq_b] + self.h.bond_change_exclusions()
 
     def state_types(self, h: int) -> tuple[str, str]:
         atom = self.h.atoms[h]

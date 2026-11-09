@@ -25,18 +25,29 @@ from QligFEP.hybrid_topology import (
 )
 
 RES = Path(__file__).parent / "resources" / "hybrid"
-EDGES = [("ejm_31", "ejm_42"), ("ejm_31", "ejm_45"), ("ejm_42", "ejm_54")]
+# (ligand 1, ligand 2, allow core bond changes)
+EDGES = [
+    ("ejm_31", "ejm_42", False),  # methyl -> ethyl
+    ("ejm_31", "ejm_45", False),  # methyl -> cyclopropylmethyl
+    ("ejm_42", "ejm_54", False),  # C -> N element change in the core
+    ("ejm_42", "ejm_46", False),  # partly mapped ring: tmd drops a junction bond
+    ("ejm_43", "ejm_46", True),  # isopropyl -> cyclopropyl: ring-closing bond only in ligand 2
+]
 MODES = ["openfe", "tmd"]
 
 
 @pytest.fixture(scope="module")
 def hybrids():
     out = {}
-    for a, b in EDGES:
+    for a, b, bc in EDGES:
         lig_a, lig_b = read_ligand_parameters(a, RES), read_ligand_parameters(b, RES)
         for mode in MODES:
-            mapping = hybrid_core_mapping(lig_a, lig_b, RES / f"{a}.sdf", RES / f"{b}.sdf", mode)
-            out[(a, b, mode)] = HybridTopology(lig_a, lig_b, mapping, mode=mode)
+            mapping = hybrid_core_mapping(
+                lig_a, lig_b, RES / f"{a}.sdf", RES / f"{b}.sdf", mode, allow_bond_changes=bc
+            )
+            out[(a, b, bc, mode)] = HybridTopology(
+                lig_a, lig_b, mapping, mode=mode, allow_core_bond_changes=bc
+            )
     return out
 
 
@@ -182,6 +193,8 @@ def test_mapping_invariants(hybrids, edge, mode):
     for i, j in h.mapping.items():
         assert (la.atoms[i].element == "H") == (lb.atoms[j].element == "H")
     for i1, i2 in itertools.combinations(h.mapping, 2):
+        if h.allow_core_bond_changes and "H" not in (la.atoms[i1].element, la.atoms[i2].element):
+            continue
         assert (frozenset((i1, i2)) in bonds_a) == (frozenset((h.mapping[i1], h.mapping[i2])) in bonds_b)
     # X-H bonds of mapped hydrogens keep their length (Q SHAKE lengths are fixed per run)
     for t in h.terms["bond"]:
@@ -233,7 +246,7 @@ def test_end_states_reproduce_each_ligand(hybrids, edge, mode):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_fep_atoms_and_charges(hybrids, mode):
-    h = hybrids[("ejm_31", "ejm_45", mode)]
+    h = hybrids[("ejm_31", "ejm_45", False, mode)]
     w = HybridWriter(h)
     q1 = sum(w.charges(a.index)[0] for a in h.atoms)
     q2 = sum(w.charges(a.index)[1] for a in h.atoms)
@@ -251,10 +264,50 @@ def test_fep_atoms_and_charges(hybrids, mode):
     )
 
 
+@pytest.mark.parametrize("mode", MODES)
+def test_dropped_junction_bond(hybrids, mode):
+    """A dummy ring carbon bonded to two core atoms: tmd keeps one attachment in the dummy
+    state and switches the other off; openfe keeps both."""
+    h = hybrids[("ejm_42", "ejm_46", False, mode)]
+    junction = [
+        t
+        for t in h.terms["bond"]
+        if {h.origin(x) for x in t.atoms_s1} == {"core", "B"} and (t.p1 is None) != (t.p2 is None)
+    ]
+    if mode == "tmd":
+        assert junction and all(t.p1 is None and t.p2 is not None for t in junction)
+        assert not h.shortcut_pairs  # no shortcut through dummies once the junction is cut
+    else:
+        assert not junction
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_core_bond_change(hybrids, mode):
+    """isopropyl -> cyclopropyl: the ring-closing bond exists only in state 2, and every core
+    pair that is 1-2/1-3 in one state but would interact in the other is excluded."""
+    h = hybrids[("ejm_43", "ejm_46", True, mode)]
+    changed = h.changed_core_bonds()
+    assert len(changed) == 1
+    assert changed[0].p1 is None and changed[0].p2 is not None
+    excluded = {frozenset(p) for p in HybridWriter(h).excluded_pairs()}
+    phys_a, phys_b, _, _ = h.state_distances()
+    core = [a.index for a in h.atoms if a.origin == "core"]
+    for i, j in itertools.combinations(core, 2):
+        da, db = phys_a.get(frozenset((i, j)), 99), phys_b.get(frozenset((i, j)), 99)
+        if min(da, db) <= 2 and max(da, db) >= 3:
+            assert frozenset((i, j)) in excluded
+    # without the option the same pair keeps a smaller core with no changed core bond
+    lig_a, lig_b = h.lig_a, h.lig_b
+    strict = hybrid_core_mapping(lig_a, lig_b, RES / "ejm_43.sdf", RES / "ejm_46.sdf", mode)
+    assert not HybridTopology(lig_a, lig_b, strict, mode=mode).changed_core_bonds()
+    with pytest.raises(ValueError, match="bonded in only one ligand"):
+        HybridTopology(lig_a, lig_b, h.mapping, mode=mode)
+
+
 def test_core_masses_follow_mode(hybrids):
     """openfe uses the mean endpoint mass, tmd the larger one (element-changing edge)."""
     for mode, combine in (("openfe", lambda a, b: 0.5 * (a + b)), ("tmd", max)):
-        h = hybrids[("ejm_42", "ejm_54", mode)]
+        h = hybrids[("ejm_42", "ejm_54", False, mode)]
         w = HybridWriter(h)
         changed = [
             a
@@ -268,8 +321,8 @@ def test_core_masses_follow_mode(hybrids):
 
 
 def test_tmd_drops_dummy_torsions_openfe_keeps_them(hybrids):
-    h_ofe = hybrids[("ejm_31", "ejm_42", "openfe")]
-    h_tmd = hybrids[("ejm_31", "ejm_42", "tmd")]
+    h_ofe = hybrids[("ejm_31", "ejm_42", False, "openfe")]
+    h_tmd = hybrids[("ejm_31", "ejm_42", False, "tmd")]
     assert not any(t.changes for terms in h_ofe.terms.values() for t in terms)
     tors = [t for t in h_tmd.terms["torsion"] if t.changes]
     assert tors and all((t.p1 is None) != (t.p2 is None) for t in tors)
@@ -328,6 +381,7 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
         log="error",
         hybrid_topology=mode,
         hybrid_max_distance=None,
+        hybrid_bond_changes=False,
     )
     cwd = os.getcwd()
     try:

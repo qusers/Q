@@ -113,6 +113,7 @@ class QligFEP:
         charge_method: str = "ion_match",
         hybrid_topology: Optional[Literal["openfe", "tmd"]] = None,
         hybrid_max_distance: Optional[float] = None,
+        hybrid_bond_changes: bool = False,
     ):
         self.timestep = timestep
         self.lig1 = lig1
@@ -174,6 +175,9 @@ class QligFEP:
             raise ValueError(f"hybrid_topology={hybrid_topology!r} not in ('openfe', 'tmd')")
         self.hybrid_topology = hybrid_topology
         self.hybrid_max_distance = hybrid_max_distance
+        self.hybrid_bond_changes = hybrid_bond_changes
+        if hybrid_bond_changes and hybrid_topology is None:
+            raise ValueError("hybrid_bond_changes requires hybrid_topology ('openfe' or 'tmd')")
         self.hybrid = None
         self.hybrid_writer = None
 
@@ -550,7 +554,13 @@ class QligFEP:
             raise FileNotFoundError(f"Hybrid topologies need the ligand .sdf files for the atom mapping: {missing}")
 
         mapping = hybrid_core_mapping(
-            lig_a, lig_b, sdfs[0], sdfs[1], self.hybrid_topology, atom_max_distance=self.hybrid_max_distance
+            lig_a,
+            lig_b,
+            sdfs[0],
+            sdfs[1],
+            self.hybrid_topology,
+            atom_max_distance=self.hybrid_max_distance,
+            allow_bond_changes=self.hybrid_bond_changes,
         )
         hybrid = HybridTopology(
             lig_a,
@@ -558,6 +568,7 @@ class QligFEP:
             mapping,
             mode=self.hybrid_topology,
             periodic_impropers=improper_potential(self.prm_file) == "periodic",
+            allow_core_bond_changes=self.hybrid_bond_changes,
         )
         writer = HybridWriter(hybrid)
         writer.check_type_clashes(self.prm_file)
@@ -583,6 +594,15 @@ class QligFEP:
                 }
             )
         record = {"mode": hybrid.mode, "lig1": self.lig1, "lig2": self.lig2, "atoms": atoms}
+        changed = hybrid.changed_core_bonds()
+        if changed:
+            record["changed_core_bonds"] = [
+                {
+                    "atoms": [hybrid.atoms[x].name for x in t.atoms_s1],
+                    "present_in": self.lig1 if t.p1 is not None else self.lig2,
+                }
+                for t in changed
+            ]
         if hybrid.dummy_groups:
             record["dummy_groups"] = [
                 {

@@ -64,7 +64,11 @@ def check_sdf_matches_lib(mol: Chem.Mol, lig: LigandParameters) -> None:
 
 
 def kartograf_mapping(
-    mol_a: Chem.Mol, mol_b: Chem.Mol, mode: HybridMode, atom_max_distance: float | None
+    mol_a: Chem.Mol,
+    mol_b: Chem.Mol,
+    mode: HybridMode,
+    atom_max_distance: float | None,
+    allow_bond_changes: bool = False,
 ) -> dict[int, int]:
     from gufe import SmallMoleculeComponent
     from kartograf import KartografAtomMapper
@@ -87,6 +91,10 @@ def kartograf_mapping(
             allow_partial_fused_rings=True,
             allow_bond_breaks=False,
         )
+    if allow_bond_changes:
+        # Let ring atoms map onto chain atoms (ring opening/closing) and keep core bonds
+        # that exist in only one ligand; validity is checked after the mapping.
+        kwargs.update(map_exact_ring_matches_only=False, allow_bond_breaks=True)
     mapper = KartografAtomMapper(**kwargs)
     comp_a = SmallMoleculeComponent.from_rdkit(mol_a)
     comp_b = SmallMoleculeComponent.from_rdkit(mol_b)
@@ -113,17 +121,20 @@ def drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping) -> dict[int, int]:
     return out
 
 
-def enforce_core_bonds(lig_a, lig_b, mapping) -> dict[int, int]:
+def enforce_core_bonds(lig_a, lig_b, mapping, allow_heavy_changes: bool = False) -> dict[int, int]:
     """Iteratively unmap atoms until every core pair is bonded in both or neither ligand.
 
     The atom involved in the most inconsistent pairs is removed first (hydrogens before
-    heavy atoms on ties).
+    heavy atoms on ties). With ``allow_heavy_changes`` only pairs involving a hydrogen
+    must be consistent; heavy-atom bonds may then differ between the ligands.
     """
     mapping = dict(mapping)
     bonds_a, bonds_b = _bond_set(lig_a), _bond_set(lig_b)
     while True:
         bad: dict[int, int] = {}
         for i1, i2 in itertools.combinations(mapping, 2):
+            if allow_heavy_changes and "H" not in (lig_a.atoms[i1].element, lig_a.atoms[i2].element):
+                continue
             if (frozenset((i1, i2)) in bonds_a) != (frozenset((mapping[i1], mapping[i2])) in bonds_b):
                 bad[i1] = bad.get(i1, 0) + 1
                 bad[i2] = bad.get(i2, 0) + 1
@@ -246,13 +257,19 @@ def hybrid_core_mapping(
     mode: HybridMode,
     atom_max_distance: float | None = None,
     mapping: dict[int, int] | None = None,
+    allow_bond_changes: bool = False,
 ) -> dict[int, int]:
-    """Compute (or sanitise a given) core mapping ``{A index: B index}`` for a hybrid topology."""
+    """Compute (or sanitise a given) core mapping ``{A index: B index}`` for a hybrid topology.
+
+    ``allow_bond_changes`` keeps core atoms whose heavy-atom bonds differ between the two
+    ligands (e.g. isopropyl -> cyclopropyl ring closure); the hybrid then switches each
+    such bond on only in its own state.
+    """
     mol_a, mol_b = load_sdf(sdf_a), load_sdf(sdf_b)
     check_sdf_matches_lib(mol_a, lig_a)
     check_sdf_matches_lib(mol_b, lig_b)
     if mapping is None:
-        mapping = kartograf_mapping(mol_a, mol_b, mode, atom_max_distance)
+        mapping = kartograf_mapping(mol_a, mol_b, mode, atom_max_distance, allow_bond_changes)
     n_initial = len(mapping)
     mapping = drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping)
     # OpenFE does this because of constraints. timemachine has no constraints, but Q SHAKEs
@@ -260,7 +277,7 @@ def hybrid_core_mapping(
     # would be wrong during non-equilibrium switching, so we demap in both modes.
     mapping = demap_changing_hydrogen_bonds(lig_a, lig_b, mapping)
     for _ in range(lig_a.n_atoms):
-        mapping = enforce_core_bonds(lig_a, lig_b, mapping)
+        mapping = enforce_core_bonds(lig_a, lig_b, mapping, allow_heavy_changes=allow_bond_changes)
         mapping = largest_connected_core(lig_a, mapping)
         flips = chirality_flips(lig_a, lig_b, mapping) if mode == "tmd" else []
         if not flips:

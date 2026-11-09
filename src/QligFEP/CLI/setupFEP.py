@@ -60,6 +60,8 @@ def create_call(**kwargs):
         template += " -ht {hybrid_topology}"
     if kwargs.get("hybrid_max_distance") is not None:
         template += " -hmd {hybrid_max_distance}"
+    if kwargs.get("hybrid_bond_changes"):
+        template += " -hbc"
     return template.format(**kwargs)
 
 
@@ -172,6 +174,7 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
                 charge_method=args.charge_method,
                 hybrid_topology=args.hybrid_topology,
                 hybrid_max_distance=args.hybrid_max_distance,
+                hybrid_bond_changes=args.hybrid_bond_changes,
             )
             command = create_call(**call_kwargs)
             logger.info(f"Submitting the command:\n{command}")
