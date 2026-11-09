@@ -1,0 +1,271 @@
+"""Atom mappings (cores) for hybrid topologies, following OpenFE or timemachine rules.
+
+Both modes start from a geometry-based Kartograf mapping of the two (pre-aligned) ligand
+poses and then apply the post-processing each reference code applies on top of its
+mapper, plus the restrictions Q itself needs:
+
+Q-specific (both modes)
+    * hydrogens map only onto hydrogens: a Q atom has one mass, and X-H bonds are SHAKEn;
+    * the core keeps the same bond graph in A and B (no ring opening/closing in the core);
+    * the core is one connected fragment.
+
+``openfe``
+    Kartograf with the defaults OpenFE uses (0.95 A cutoff, H mapped on H only, exact ring
+    matches, partial fused rings allowed, no bond breaks), followed by the checks in
+    ``RelativeHybridTopologyProtocol._validate_mapping`` (no core bond breaks in either
+    direction, >= 4 mapped heavy atoms unless a ligand is tiny, no single<->triple bond
+    mappings) and OpenFE's constraint demapping (``_remove_constraints``): a mapped
+    hydrogen whose X-H equilibrium length differs between A and B is unmapped, since
+    constrained bonds cannot change length.
+
+``tmd``
+    timemachine's ``get_cores`` is a distance-filtered maximum common substructure search
+    with a 1.2 A cutoff for ring atoms, no element filter, no complete-ring requirement and
+    a chirality filter. We approximate it with Kartograf at a 1.2 A cutoff without the
+    exact-ring-match filter, then reject mapped tetrahedral centres whose chirality flips.
+    Changing X-H bonds stay mapped (timemachine has no constraints); Q keeps them rigid with
+    lambda-weighted ``[shake_constraints]``.
+"""
+
+from __future__ import annotations
+
+import itertools
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+from rdkit import Chem
+
+from .hybrid_topology import HybridMode, LigandParameters
+from .logger import logger
+
+OPENFE_MAX_DISTANCE = 0.95
+TMD_MAX_DISTANCE = 1.2
+MIN_MAPPED_HEAVY_ATOMS = 4
+
+
+def load_sdf(path: str | Path) -> Chem.Mol:
+    mol = Chem.MolFromMolFile(str(path), removeHs=False)
+    if mol is None:
+        raise ValueError(f"Could not read {path}")
+    return mol
+
+
+def check_sdf_matches_lib(mol: Chem.Mol, lig: LigandParameters) -> None:
+    """The .sdf atom order must match the .lib/.pdb order used for the hybrid."""
+    if mol.GetNumAtoms() != lig.n_atoms:
+        raise ValueError(f"{lig.name}.sdf has {mol.GetNumAtoms()} atoms but {lig.name}.lib has {lig.n_atoms}")
+    for atom, lib_atom in zip(mol.GetAtoms(), lig.atoms):
+        if atom.GetSymbol() != lib_atom.element:
+            raise ValueError(
+                f"Atom {atom.GetIdx() + 1} is {atom.GetSymbol()} in {lig.name}.sdf but {lib_atom.name} in "
+                f"{lig.name}.lib; the .sdf and .lib atom orders differ"
+            )
+
+
+def kartograf_mapping(mol_a: Chem.Mol, mol_b: Chem.Mol, mode: HybridMode, atom_max_distance: Optional[float]) -> dict[int, int]:
+    from gufe import SmallMoleculeComponent
+    from kartograf import KartografAtomMapper
+
+    if mode == "openfe":
+        kwargs = dict(
+            atom_max_distance=atom_max_distance or OPENFE_MAX_DISTANCE,
+            atom_map_hydrogens=True,
+            map_hydrogens_on_hydrogens_only=True,
+            map_exact_ring_matches_only=True,
+            allow_partial_fused_rings=True,
+            allow_bond_breaks=False,
+        )
+    else:
+        kwargs = dict(
+            atom_max_distance=atom_max_distance or TMD_MAX_DISTANCE,
+            atom_map_hydrogens=True,
+            map_hydrogens_on_hydrogens_only=True,
+            map_exact_ring_matches_only=False,
+            allow_partial_fused_rings=True,
+            allow_bond_breaks=False,
+        )
+    mapper = KartografAtomMapper(**kwargs)
+    comp_a = SmallMoleculeComponent.from_rdkit(mol_a)
+    comp_b = SmallMoleculeComponent.from_rdkit(mol_b)
+    mapping = next(mapper.suggest_mappings(comp_a, comp_b))
+    return {int(k): int(v) for k, v in mapping.componentA_to_componentB.items()}
+
+
+# --------------------------------------------------------------------------------------
+# Post-processing
+# --------------------------------------------------------------------------------------
+
+
+def _bond_set(lig: LigandParameters) -> set[frozenset]:
+    return {frozenset(b) for b in lig.bonds}
+
+
+def drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping) -> dict[int, int]:
+    out = {}
+    for i, j in mapping.items():
+        if (lig_a.atoms[i].element == "H") != (lig_b.atoms[j].element == "H"):
+            logger.debug(f"Unmapping H/heavy pair {lig_a.atoms[i].name}->{lig_b.atoms[j].name}")
+            continue
+        out[i] = j
+    return out
+
+
+def enforce_core_bonds(lig_a, lig_b, mapping) -> dict[int, int]:
+    """Iteratively unmap atoms until every core pair is bonded in both or neither ligand.
+
+    The atom involved in the most inconsistent pairs is removed first (hydrogens before
+    heavy atoms on ties).
+    """
+    mapping = dict(mapping)
+    bonds_a, bonds_b = _bond_set(lig_a), _bond_set(lig_b)
+    while True:
+        bad: dict[int, int] = {}
+        for i1, i2 in itertools.combinations(mapping, 2):
+            if (frozenset((i1, i2)) in bonds_a) != (frozenset((mapping[i1], mapping[i2])) in bonds_b):
+                bad[i1] = bad.get(i1, 0) + 1
+                bad[i2] = bad.get(i2, 0) + 1
+        if not bad:
+            return mapping
+        worst = max(bad, key=lambda x: (bad[x], lig_a.atoms[x].element == "H", -x))
+        logger.debug(f"Unmapping {lig_a.atoms[worst].name}: core bond changes between ligands")
+        del mapping[worst]
+
+
+def largest_connected_core(lig_a, mapping) -> dict[int, int]:
+    bonds = _bond_set(lig_a)
+    core = set(mapping)
+    best: set[int] = set()
+    seen: set[int] = set()
+    for start in sorted(core):
+        if start in seen:
+            continue
+        comp, stack = set(), [start]
+        while stack:
+            x = stack.pop()
+            if x in comp:
+                continue
+            comp.add(x)
+            stack.extend(y for y in core if y not in comp and frozenset((x, y)) in bonds)
+        seen |= comp
+        heavy = lambda s: sum(lig_a.atoms[x].element != "H" for x in s)  # noqa: E731
+        if (heavy(comp), len(comp)) > (heavy(best), len(best)):
+            best = comp
+    dropped = core - best
+    if dropped:
+        logger.debug(f"Dropping {len(dropped)} mapped atoms outside the largest connected core")
+    return {i: mapping[i] for i in sorted(best)}
+
+
+def demap_changing_hydrogen_bonds(lig_a, lig_b, mapping, tolerance: float = 1e-4) -> dict[int, int]:
+    """OpenFE ``_remove_constraints``: unmap H atoms whose X-H bond length changes."""
+    mapping = dict(mapping)
+    for i, j in list(mapping.items()):
+        if lig_a.atoms[i].element != "H":
+            continue
+        nbr_a = next(x for b in lig_a.bonds for x in b if i in b and x != i)
+        nbr_b = next(x for b in lig_b.bonds for x in b if j in b and x != j)
+        if mapping.get(nbr_a) != nbr_b:
+            continue  # handled by the core-bond check
+        r_a = lig_a.bond_param(i, nbr_a)[1]
+        r_b = lig_b.bond_param(j, nbr_b)[1]
+        if abs(r_a - r_b) > tolerance:
+            logger.debug(
+                f"Unmapping {lig_a.atoms[i].name}->{lig_b.atoms[j].name}: X-H length changes "
+                f"({r_a:.4f} -> {r_b:.4f} A) and constrained bonds cannot change length"
+            )
+            del mapping[i]
+    return mapping
+
+
+def check_single_triple_bonds(mol_a: Chem.Mol, mol_b: Chem.Mol, mapping) -> None:
+    """OpenFE ``_check_for_single_to_triple_bond_mappings``."""
+    for bond in mol_a.GetBonds():
+        i, k = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        if i in mapping and k in mapping:
+            bond_b = mol_b.GetBondBetweenAtoms(mapping[i], mapping[k])
+            if bond_b is None:
+                continue
+            orders = {bond.GetBondType(), bond_b.GetBondType()}
+            if orders == {Chem.BondType.SINGLE, Chem.BondType.TRIPLE}:
+                raise ValueError(
+                    f"Mapping turns a single bond into a triple bond (atoms {i + 1}-{k + 1}); OpenFE rejects such "
+                    "mappings because the dummy valence terms cannot accommodate it"
+                )
+
+
+def check_min_mapped_heavy_atoms(lig_a, lig_b, mapping) -> None:
+    """OpenFE ``_check_minimum_number_of_mapped_atoms``."""
+    heavy_a = sum(a.element != "H" for a in lig_a.atoms)
+    heavy_b = sum(a.element != "H" for a in lig_b.atoms)
+    mapped_heavy = sum(lig_a.atoms[i].element != "H" for i in mapping)
+    required = 1 if min(heavy_a, heavy_b) < 6 else MIN_MAPPED_HEAVY_ATOMS
+    if mapped_heavy < required:
+        raise ValueError(f"Only {mapped_heavy} heavy atoms mapped between {lig_a.name} and {lig_b.name}; need >= {required}")
+
+
+def _signed_volume(center, n1, n2, n3) -> float:
+    v1, v2, v3 = n1 - center, n2 - center, n3 - center
+    return float(np.dot(v1, np.cross(v2, v3)))
+
+
+def chirality_flips(lig_a, lig_b, mapping) -> list[int]:
+    """Core atoms with four neighbours whose mapped-neighbour orientation is inverted.
+
+    Mirrors timemachine's ``enforce_chiral`` (applied to every 4-coordinate centre).
+    """
+    if lig_a.coords is None or lig_b.coords is None:
+        return []
+    nbrs_a = {i: [] for i in range(lig_a.n_atoms)}
+    for x, y in lig_a.bonds:
+        nbrs_a[x].append(y)
+        nbrs_a[y].append(x)
+    flips = []
+    for c, c_b in mapping.items():
+        if len(nbrs_a[c]) != 4:
+            continue
+        mapped = [n for n in nbrs_a[c] if n in mapping][:3]
+        if len(mapped) < 3:
+            continue
+        va = _signed_volume(*(lig_a.coords[x] for x in (c, *mapped)))
+        vb = _signed_volume(*(lig_b.coords[mapping[x]] for x in (c, *mapped)))
+        if va * vb < 0:
+            flips.append(c)
+    return flips
+
+
+def hybrid_core_mapping(
+    lig_a: LigandParameters,
+    lig_b: LigandParameters,
+    sdf_a: str | Path,
+    sdf_b: str | Path,
+    mode: HybridMode,
+    atom_max_distance: Optional[float] = None,
+    mapping: Optional[dict[int, int]] = None,
+) -> dict[int, int]:
+    """Compute (or sanitise a given) core mapping ``{A index: B index}`` for a hybrid topology."""
+    mol_a, mol_b = load_sdf(sdf_a), load_sdf(sdf_b)
+    check_sdf_matches_lib(mol_a, lig_a)
+    check_sdf_matches_lib(mol_b, lig_b)
+    if mapping is None:
+        mapping = kartograf_mapping(mol_a, mol_b, mode, atom_max_distance)
+    n_initial = len(mapping)
+    mapping = drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping)
+    if mode == "openfe":
+        mapping = demap_changing_hydrogen_bonds(lig_a, lig_b, mapping)
+    for _ in range(lig_a.n_atoms):
+        mapping = enforce_core_bonds(lig_a, lig_b, mapping)
+        mapping = largest_connected_core(lig_a, mapping)
+        flips = chirality_flips(lig_a, lig_b, mapping) if mode == "tmd" else []
+        if not flips:
+            break
+        for c in flips:
+            logger.info(f"Unmapping {lig_a.atoms[c].name}: chirality inverted between {lig_a.name} and {lig_b.name}")
+            mapping.pop(c, None)
+    check_min_mapped_heavy_atoms(lig_a, lig_b, mapping)
+    check_single_triple_bonds(mol_a, mol_b, mapping)
+    logger.info(
+        f"Hybrid core ({mode}): {len(mapping)} mapped atoms ({n_initial} proposed by Kartograf) between "
+        f"{lig_a.name} ({lig_a.n_atoms} atoms) and {lig_b.name} ({lig_b.n_atoms} atoms)"
+    )
+    return dict(sorted(mapping.items()))
