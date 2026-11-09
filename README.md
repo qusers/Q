@@ -305,6 +305,39 @@ non-equilibrium mode when its input contains a `[lambda_scaling]` section. The
 See the [Tyk2 NEQ² tutorial](/tutorials/Tyk2/neq2/README.md) for the complete
 workflow.
 
+### Hybrid topologies
+
+By default QligFEP builds a **dual topology**: both ligands are present in full
+(`LIG` and `LID`), every atom of one ligand is a dummy in the other state, and
+distance restraints keep the two copies together. Pass `--hybrid-topology` to
+`qligfep` or `setupFEP` to build a **hybrid (single-residue) topology** instead.
+Atoms mapped between the two ligands form a shared core whose atom types and
+charges change between the states (`C  C` instead of `C  DUM` in the FEP file).
+Only unmapped atoms become dummies, so no inter-ligand distance restraints are
+needed.
+
+| Mode | Core mapping | Bonded terms of dummy atoms |
+|---|---|---|
+| `openfe` | Kartograf with OpenFE's defaults (0.95 Å, exact ring matches) plus OpenFE's protocol checks | All kept at full strength in both states (OpenFE `HybridTopologyFactory`) |
+| `tmd` | Kartograf at timemachine's 1.2 Å ring cutoff, partial rings allowed, chirality flips rejected | Each dummy group hangs from one core anchor: bonds, angles and impropers inside the group plus the anchor, and the angles to one core neighbor of the anchor, are kept; all dummy proper torsions are dropped (timemachine `SingleTopology`) |
+
+```bash
+qligfep -l1 ejm_31 -l2 ejm_42 -FF AMBER14sb -s water -c LOCAL --hybrid-topology openfe
+```
+
+Both modes need the ligand `.sdf` files next to the `.lib`, `.prm` and `.pdb`
+files. The atom mapping, and in `tmd` mode the dummy groups, are written to
+`inputfiles/hybrid_mapping.json`. Q-specific constraints apply to both modes:
+
+- hydrogens map only onto hydrogens;
+- the core keeps the same bonds in both ligands;
+- a hydrogen whose X–H bond length changes is unmapped, because SHAKE lengths
+  are fixed for each run.
+
+Q mixes the two end-state energies linearly, so each mode reproduces the
+reference code's end states, not its intermediate-λ path. Charge-changing edges
+are not yet supported in hybrid mode unless `--charge-method none` is used.
+
 # 📊 Benchmarking
 
 Use the [QligFEP benchmarking repository](https://github.com/qusers/qligfepv2-BenchmarkExperiments)
