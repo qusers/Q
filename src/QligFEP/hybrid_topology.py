@@ -67,7 +67,7 @@ import itertools
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 import numpy as np
 
@@ -120,7 +120,7 @@ class LigandParameters:
     angle_prm: dict[tuple[str, ...], tuple[float, ...]]
     torsion_prm: dict[tuple[str, ...], list[tuple[float, ...]]]
     improper_prm: dict[tuple[str, ...], tuple[float, ...]]
-    coords: Optional[np.ndarray] = None
+    coords: np.ndarray | None = None
 
     @property
     def n_atoms(self) -> int:
@@ -140,11 +140,11 @@ class LigandParameters:
     def angle_param(self, i: int, j: int, k: int) -> tuple[float, ...]:
         return _lookup_symmetric(self.angle_prm, self._types((i, j, k)), "angle", self.name)
 
-    def torsion_param(self, i: int, j: int, k: int, l: int) -> list[tuple[float, ...]]:
-        return _lookup_symmetric(self.torsion_prm, self._types((i, j, k, l)), "torsion", self.name)
+    def torsion_param(self, i: int, j: int, k: int, m: int) -> list[tuple[float, ...]]:
+        return _lookup_symmetric(self.torsion_prm, self._types((i, j, k, m)), "torsion", self.name)
 
-    def improper_param(self, i: int, j: int, k: int, l: int) -> tuple[float, ...]:
-        types = self._types((i, j, k, l))
+    def improper_param(self, i: int, j: int, k: int, m: int) -> tuple[float, ...]:
+        types = self._types((i, j, k, m))
         if types in self.improper_prm:
             return self.improper_prm[types]
         # Q looks impropers up with the outer atoms in any order around the central pair
@@ -224,7 +224,9 @@ def read_ligand_parameters(lig: str | Path, directory: str | Path = ".") -> Liga
         fk, mult, phase = float(p[4]), float(p[5]), float(p[6])
         paths = float(p[7]) if len(p) > 7 else 1.0
         torsion_prm.setdefault(tuple(p[:4]), []).append((fk, mult, phase, paths))
-    improper_prm = {tuple(p[:4]): tuple(map(float, p[4:6])) for p in (ln.split() for ln in prm.get("impropers", []))}
+    improper_prm = {
+        tuple(p[:4]): tuple(map(float, p[4:6])) for p in (ln.split() for ln in prm.get("impropers", []))
+    }
 
     coords = None
     pdb_path = directory / f"{lig}.pdb"
@@ -283,10 +285,10 @@ def enumerate_torsions(adj: list[set[int]]) -> list[tuple[int, int, int, int]]:
             for i in adj[j]:
                 if i == k:
                     continue
-                for l in adj[k]:
-                    if l == j or l == i:
+                for m in adj[k]:
+                    if m in (i, j):
                         continue
-                    torsions.append((i, j, k, l))
+                    torsions.append((i, j, k, m))
     return torsions
 
 
@@ -305,7 +307,7 @@ def _round(values) -> tuple:
     return tuple(round(float(v), _PRM_DECIMALS) for v in values)
 
 
-def _norm_torsion(components) -> Optional[tuple]:
+def _norm_torsion(components) -> tuple | None:
     """Torsion parameters as a sorted tuple of (fk/paths, |mult|, phase) components.
 
     Zero-force-constant components are dropped; an all-zero torsion becomes ``None``.
@@ -335,9 +337,9 @@ class HybridAtom:
     index: int  # 0-based hybrid index (== Q-atom index - 1)
     name: str
     origin: Origin
-    a_idx: Optional[int]
-    b_idx: Optional[int]
-    coord: Optional[np.ndarray] = None
+    a_idx: int | None
+    b_idx: int | None
+    coord: np.ndarray | None = None
 
 
 @dataclass
@@ -442,7 +444,9 @@ class HybridTopology:
         rot, trans = kabsch(core_b, core_a)
         b_aligned = b.coords @ rot.T + trans
         for atom in self.atoms:
-            atom.coord = a.coords[atom.a_idx].copy() if atom.a_idx is not None else b_aligned[atom.b_idx].copy()
+            atom.coord = (
+                a.coords[atom.a_idx].copy() if atom.a_idx is not None else b_aligned[atom.b_idx].copy()
+            )
         # Q cannot handle two atoms on the exact same position
         for i, j in itertools.combinations(range(self.n_atoms), 2):
             if np.linalg.norm(self.atoms[i].coord - self.atoms[j].coord) < 0.05:
@@ -574,7 +578,9 @@ def validate_mapping(lig_a: LigandParameters, lig_b: LigandParameters, mapping: 
             raise ValueError(f"Mapping pair ({i}, {j}) is out of range")
         ea, eb = lig_a.atoms[i].element, lig_b.atoms[j].element
         if (ea == "H") != (eb == "H"):
-            raise ValueError(f"Mapping pairs a hydrogen with a heavy atom: {lig_a.atoms[i].name} -> {lig_b.atoms[j].name}")
+            raise ValueError(
+                f"Mapping pairs a hydrogen with a heavy atom: {lig_a.atoms[i].name} -> {lig_b.atoms[j].name}"
+            )
     bonds_a = {frozenset(b) for b in lig_a.bonds}
     bonds_b = {frozenset(b) for b in lig_b.bonds}
     for i1, i2 in itertools.combinations(mapping, 2):
@@ -671,9 +677,10 @@ class HybridWriter:
         return [hybrid_type(a.index) for a in self.h.atoms]
 
     def check_type_clashes(self, ff_prm: str | Path) -> None:
-        ff_types = set(_sections(Path(ff_prm)).get("atom_types", []) and
-                       [ln.split()[0] for ln in _sections(Path(ff_prm))["atom_types"]])
-        ours = {hybrid_type(a.index) for a in self.h.atoms} | {hybrid_type(a.index, "B") for a in self.h.atoms}
+        ff_types = {line.split()[0] for line in _sections(Path(ff_prm)).get("atom_types", [])}
+        ours = {hybrid_type(a.index) for a in self.h.atoms} | {
+            hybrid_type(a.index, "B") for a in self.h.atoms
+        }
         clash = ours & ff_types
         if clash:
             raise ValueError(f"Hybrid atom types clash with force-field types: {sorted(clash)}")
@@ -681,7 +688,10 @@ class HybridWriter:
     # ------------------------------------------------------------------ .lib
     def lib_text(self) -> str:
         types = self.topology_types()
-        lines = [f"{{{self.resname}}}    ! hybrid {self.h.lig_a.name} -> {self.h.lig_b.name} ({self.h.mode})", ""]
+        lines = [
+            f"{{{self.resname}}}    ! hybrid {self.h.lig_a.name} -> {self.h.lig_b.name} ({self.h.mode})",
+            "",
+        ]
         lines.append("[atoms]")
         for atom in self.h.atoms:
             # Topology charges are those of state 1 (unique-B atoms carry 0), so the topology's
@@ -727,8 +737,12 @@ class HybridWriter:
             p = t.p1 if t.p1 is not None else t.p2
             comps = list(p) if p else [(0.0, 1.0, 0.0)]
             for n, (fk, mult, phase) in enumerate(comps):
-                mult_out = -mult if n < len(comps) - 1 else mult  # Q: negative multiplicity = more terms follow
-                blocks["torsion"].append(f"{tnames(t.topology_atoms)}{fk:>10.4f}{mult_out:>6.1f}{phase:>10.1f}   1.0")
+                mult_out = (
+                    -mult if n < len(comps) - 1 else mult
+                )  # Q: negative multiplicity = more terms follow
+                blocks["torsion"].append(
+                    f"{tnames(t.topology_atoms)}{fk:>10.4f}{mult_out:>6.1f}{phase:>10.1f}   1.0"
+                )
         for t in self.h.terms["improper"]:
             if t.changes:
                 continue
@@ -777,7 +791,7 @@ class HybridWriter:
         for atom in self.h.atoms:
             x, y, z = atom.coord if atom.coord is not None else (0.0, 0.0, 0.0)
             name = atom.name if len(atom.name) == 4 else f" {atom.name:<3}"
-            element = "Cl" if atom.name.startswith("Cl") else element_from_name(atom.name)
+            element = element_from_name(atom.name)
             lines.append(
                 f"HETATM{atom.index + 1 + atom_offset:>5} {name:<4} {self.resname:>3} {resnr:>5}    "
                 f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {element:>2}"
@@ -919,7 +933,7 @@ class DummyGroup:
     side: Literal["A", "B"]
     atoms: frozenset[int]
     bond_anchor: int
-    angle_anchor: Optional[int]
+    angle_anchor: int | None
 
 
 def find_dummy_groups(hybrid: HybridTopology) -> list[DummyGroup]:
@@ -1001,6 +1015,10 @@ def tmd_keep_dummy_term(hybrid: HybridTopology, kind: str, atoms: tuple[int, ...
         return True
     if kind == "angle" and group.angle_anchor is not None and len(atoms) == 3:
         i, j, k = atoms
-        if j == group.bond_anchor and {i, k} & {group.angle_anchor} and ({i, k} - {group.angle_anchor}) <= group.atoms:
+        if (
+            j == group.bond_anchor
+            and {i, k} & {group.angle_anchor}
+            and ({i, k} - {group.angle_anchor}) <= group.atoms
+        ):
             return True
     return False

@@ -64,7 +64,9 @@ def _sections(text):
 
 
 def _torsion_value(components):
-    comps = tuple(sorted((_r(fk), _r(abs(float(m))), _r(ph)) for fk, m, ph in components if abs(float(fk)) > 1e-6))
+    comps = tuple(
+        sorted((_r(fk), _r(abs(float(m))), _r(ph)) for fk, m, ph in components if abs(float(fk)) > 1e-6)
+    )
     return comps or None
 
 
@@ -114,8 +116,8 @@ def effective_terms(writer: HybridWriter):
             states[s][key] = atypes[int(c)] if int(c) else None
     ttypes = {int(r[0]): (r[1], r[2], r[3]) for r in fep.get("torsion_types", [])}
     comps = [{}, {}]
-    for i, j, k, l, c1, c2 in fep.get("change_torsions", []):
-        atoms = tuple(int(x) - 1 for x in (i, j, k, l))
+    for *quad, c1, c2 in fep.get("change_torsions", []):
+        atoms = tuple(int(x) - 1 for x in quad)
         is_proper = all(atoms[n + 1] in adj[atoms[n]] for n in range(3))
         key = ("torsion", min(atoms, atoms[::-1])) if is_proper else ("improper", frozenset(atoms))
         for s, c in enumerate((c1, c2)):
@@ -130,7 +132,9 @@ def effective_terms(writer: HybridWriter):
     # drop absent and zero-force placeholder terms
     clean = []
     for st in states:
-        clean.append({k: v for k, v in st.items() if v is not None and not (k[0] in ("bond", "angle") and v[0] == 0)})
+        clean.append(
+            {k: v for k, v in st.items() if v is not None and not (k[0] in ("bond", "angle") and v[0] == 0)}
+        )
     return clean
 
 
@@ -141,7 +145,9 @@ def own_terms(lig, to_h):
     for i, j in lig.bonds:
         out[("bond", frozenset((to_h[i], to_h[j])))] = tuple(_r(v) for v in lig.bond_param(i, j))
     for i, j, k in enumerate_angles(adj):
-        out[("angle", (to_h[j], frozenset((to_h[i], to_h[k]))))] = tuple(_r(v) for v in lig.angle_param(i, j, k))
+        out[("angle", (to_h[j], frozenset((to_h[i], to_h[k]))))] = tuple(
+            _r(v) for v in lig.angle_param(i, j, k)
+        )
     for t in enumerate_torsions(adj):
         h = tuple(to_h[x] for x in t)
         comps = [(fk / paths, m, ph) for fk, m, ph, paths in lig.torsion_param(*t)]
@@ -219,7 +225,9 @@ def test_end_states_reproduce_each_ligand(hybrids, edge, mode):
                 assert own[k] == v
                 group = next(g for g in h.dummy_groups if _atoms_of(k) & g.atoms)
                 allowed = set(group.atoms) | {group.bond_anchor}
-                anchor_angle = k[0] == "angle" and k[1][0] == group.bond_anchor and group.angle_anchor in k[1][1]
+                anchor_angle = (
+                    k[0] == "angle" and k[1][0] == group.bond_anchor and group.angle_anchor in k[1][1]
+                )
                 assert _atoms_of(k) <= allowed or anchor_angle
 
 
@@ -238,7 +246,9 @@ def test_fep_atoms_and_charges(hybrids, mode):
     defined = {line.split()[0] for line in w.fep_vdw_lines()} | {"DUM"}
     used = {t for a in h.atoms for t in w.state_types(a.index)}
     assert used <= defined
-    assert len(w.excluded_pairs()) == sum(a.origin == "A" for a in h.atoms) * sum(a.origin == "B" for a in h.atoms)
+    assert len(w.excluded_pairs()) == sum(a.origin == "A" for a in h.atoms) * sum(
+        a.origin == "B" for a in h.atoms
+    )
 
 
 def test_core_masses_follow_mode(hybrids):
@@ -246,7 +256,11 @@ def test_core_masses_follow_mode(hybrids):
     for mode, combine in (("openfe", lambda a, b: 0.5 * (a + b)), ("tmd", max)):
         h = hybrids[("ejm_42", "ejm_54", mode)]
         w = HybridWriter(h)
-        changed = [a for a in h.atoms if a.origin == "core" and h.lig_a.atoms[a.a_idx].element != h.lig_b.atoms[a.b_idx].element]
+        changed = [
+            a
+            for a in h.atoms
+            if a.origin == "core" and h.lig_a.atoms[a.a_idx].element != h.lig_b.atoms[a.b_idx].element
+        ]
         assert changed, "edge should contain an element change"
         for a in changed:
             ma, mb = float(w._vdw_a(a.index)[5]), float(w._vdw_b(a.index)[5])
@@ -282,12 +296,38 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
     import os
 
     args = argparse.Namespace(
-        lig1="ejm_31", lig2="ejm_42", FF="AMBER14sb", system="water", cluster="LOCAL", sphereradius="25",
-        cysbond="none", start="0.5", temperature="298", replicates="2", sampling="sigmoidal", timestep="2fs",
-        to_clean=None, water_thresh=1.4, dr_force=0.5, random_state=42, wath_ligand_only=False, neq=False,
-        neq_reps=5, neq_steps=50000, neq_eq_steps=1000, neq_relax_steps=5000, neq_L=8.0, neq_schedule="sigmoidal",
-        softcore_method="standard", charge_method="ion_match", protein_charge=None, restraint_method="heavyatom_p",
-        windows=10, log="error", hybrid_topology=mode, hybrid_max_distance=None,
+        lig1="ejm_31",
+        lig2="ejm_42",
+        FF="AMBER14sb",
+        system="water",
+        cluster="LOCAL",
+        sphereradius="25",
+        cysbond="none",
+        start="0.5",
+        temperature="298",
+        replicates="2",
+        sampling="sigmoidal",
+        timestep="2fs",
+        to_clean=None,
+        water_thresh=1.4,
+        dr_force=0.5,
+        random_state=42,
+        wath_ligand_only=False,
+        neq=False,
+        neq_reps=5,
+        neq_steps=50000,
+        neq_eq_steps=1000,
+        neq_relax_steps=5000,
+        neq_L=8.0,
+        neq_schedule="sigmoidal",
+        softcore_method="standard",
+        charge_method="ion_match",
+        protein_charge=None,
+        restraint_method="heavyatom_p",
+        windows=10,
+        log="error",
+        hybrid_topology=mode,
+        hybrid_max_distance=None,
     )
     cwd = os.getcwd()
     try:

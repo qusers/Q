@@ -477,7 +477,7 @@ class QligFEP:
             if softcore is None:
                 softcore = [("0", "20")] * lig_size1 + [("20", "0")] * lig_size2
             for i, (sc1, sc2) in enumerate(softcore, start=1):
-                outfile.write("{:<5}{:>10}{:>10}\n".format(str(i), sc1, sc2))
+                outfile.write(f"{i:<5}{sc1:>10}{sc2:>10}\n")
             if self.counter_water_atoms:
                 q_idx = total_atoms
                 for cw in self.counter_water_atoms:

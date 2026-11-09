@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import itertools
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 from rdkit import Chem
@@ -64,7 +63,9 @@ def check_sdf_matches_lib(mol: Chem.Mol, lig: LigandParameters) -> None:
             )
 
 
-def kartograf_mapping(mol_a: Chem.Mol, mol_b: Chem.Mol, mode: HybridMode, atom_max_distance: Optional[float]) -> dict[int, int]:
+def kartograf_mapping(
+    mol_a: Chem.Mol, mol_b: Chem.Mol, mode: HybridMode, atom_max_distance: float | None
+) -> dict[int, int]:
     from gufe import SmallMoleculeComponent
     from kartograf import KartografAtomMapper
 
@@ -202,7 +203,9 @@ def check_min_mapped_heavy_atoms(lig_a, lig_b, mapping) -> None:
     mapped_heavy = sum(lig_a.atoms[i].element != "H" for i in mapping)
     required = 1 if min(heavy_a, heavy_b) < 6 else MIN_MAPPED_HEAVY_ATOMS
     if mapped_heavy < required:
-        raise ValueError(f"Only {mapped_heavy} heavy atoms mapped between {lig_a.name} and {lig_b.name}; need >= {required}")
+        raise ValueError(
+            f"Only {mapped_heavy} heavy atoms mapped between {lig_a.name} and {lig_b.name}; need >= {required}"
+        )
 
 
 def _signed_volume(center, n1, n2, n3) -> float:
@@ -222,7 +225,7 @@ def chirality_flips(lig_a, lig_b, mapping) -> list[int]:
         nbrs_a[x].append(y)
         nbrs_a[y].append(x)
     flips = []
-    for c, c_b in mapping.items():
+    for c in mapping:
         if len(nbrs_a[c]) != 4:
             continue
         mapped = [n for n in nbrs_a[c] if n in mapping][:3]
@@ -241,8 +244,8 @@ def hybrid_core_mapping(
     sdf_a: str | Path,
     sdf_b: str | Path,
     mode: HybridMode,
-    atom_max_distance: Optional[float] = None,
-    mapping: Optional[dict[int, int]] = None,
+    atom_max_distance: float | None = None,
+    mapping: dict[int, int] | None = None,
 ) -> dict[int, int]:
     """Compute (or sanitise a given) core mapping ``{A index: B index}`` for a hybrid topology."""
     mol_a, mol_b = load_sdf(sdf_a), load_sdf(sdf_b)
