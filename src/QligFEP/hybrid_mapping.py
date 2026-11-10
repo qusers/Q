@@ -223,8 +223,12 @@ def largest_connected_core(lig_a, mapping) -> dict[int, int]:
     return {i: mapping[i] for i in sorted(best)}
 
 
-def demap_changing_hydrogen_bonds(lig_a, lig_b, mapping, tolerance: float = 1e-4) -> dict[int, int]:
-    """OpenFE ``_remove_constraints``: unmap H atoms whose X-H bond length changes."""
+def demap_changing_hydrogen_bonds(lig_a, lig_b, mapping, tolerance: float = 1e-3) -> dict[int, int]:
+    """OpenFE ``_remove_constraints``: unmap H atoms whose X-H bond length changes.
+
+    ``tolerance`` (A) absorbs the rounding of the .prm files: the same force-field length can be
+    written as 1.019 in one ligand's .prm and 1.0187 in another's.
+    """
     mapping = dict(mapping)
     for i, j in list(mapping.items()):
         if lig_a.atoms[i].element != "H":

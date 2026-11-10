@@ -213,7 +213,7 @@ def test_mapping_invariants(hybrids, edge, mode):
     for t in h.terms["bond"]:
         names = [h.atoms[x].name for x in t.atoms_s1]
         if any(n.startswith("H") for n in names) and t.p1 is not None and t.p2 is not None:
-            assert t.p1[1] == t.p2[1]
+            assert t.p1[1] == pytest.approx(t.p2[1], abs=1e-3)
     assert h.n_atoms == la.n_atoms + lb.n_atoms - len(h.mapping)
 
 
