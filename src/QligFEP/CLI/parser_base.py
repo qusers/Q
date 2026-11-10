@@ -354,6 +354,20 @@ def parse_arguments(program: str) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "-hc",
+        "--hybrid-core",
+        dest="hybrid_core",
+        type=str,
+        default="kartograf",
+        help=(
+            "Hybrid topology only: how the shared core is chosen. `kartograf` (default) keeps the "
+            "mode's Kartograf mapping. A restraint method such as `heavyatom_p` (see `--restraint_method`) "
+            "keeps only the atoms that RestraintSetter would restrain: ring systems are shared only when "
+            "fully equivalent, so e.g. a ring fusion present in one ligand stays wholly in that ligand. "
+            "A trailing distance (`_0.95`) is ignored; use `--hybrid-max-distance`."
+        ),
+    )
+    parser.add_argument(
         "-hbc",
         "--hybrid-bond-changes",
         dest="hybrid_bond_changes",

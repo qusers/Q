@@ -114,6 +114,7 @@ class QligFEP:
         hybrid_topology: Optional[Literal["openfe", "tmd"]] = None,
         hybrid_max_distance: Optional[float] = None,
         hybrid_bond_changes: bool = False,
+        hybrid_core: str = "kartograf",
     ):
         self.timestep = timestep
         self.lig1 = lig1
@@ -178,6 +179,13 @@ class QligFEP:
         self.hybrid_bond_changes = hybrid_bond_changes
         if hybrid_bond_changes and hybrid_topology is None:
             raise ValueError("hybrid_bond_changes requires hybrid_topology ('openfe' or 'tmd')")
+        if hybrid_core != "kartograf":
+            if hybrid_topology is None:
+                raise ValueError("hybrid_core requires hybrid_topology ('openfe' or 'tmd')")
+            parse_restraint_method(hybrid_core)  # validate early
+            if hybrid_core == "overlap":
+                raise ValueError("hybrid_core='overlap' does not define an atom mapping")
+        self.hybrid_core = hybrid_core
         self.hybrid = None
         self.hybrid_writer = None
 
@@ -551,7 +559,9 @@ class QligFEP:
         sdfs = [root / f"{lig}.sdf" for lig in (self.lig1, self.lig2)]
         missing = [str(p) for p in sdfs if not p.exists()]
         if missing:
-            raise FileNotFoundError(f"Hybrid topologies need the ligand .sdf files for the atom mapping: {missing}")
+            raise FileNotFoundError(
+                f"Hybrid topologies need the ligand .sdf files for the atom mapping: {missing}"
+            )
 
         mapping = hybrid_core_mapping(
             lig_a,
@@ -561,6 +571,7 @@ class QligFEP:
             self.hybrid_topology,
             atom_max_distance=self.hybrid_max_distance,
             allow_bond_changes=self.hybrid_bond_changes,
+            core_method=self.hybrid_core,
         )
         hybrid = HybridTopology(
             lig_a,
@@ -577,7 +588,9 @@ class QligFEP:
         (writedir / self.hybrid_lib_fname).write_text(writer.lib_text())
         writer.write_merged_prm(self.prm_file, writedir / f"{self.FF}_{self.lig1}_{self.lig2}_merged.prm")
         self._write_hybrid_pdb(writedir, writer)
-        (writedir / "hybrid_mapping.json").write_text(json.dumps(self._hybrid_mapping_record(hybrid), indent=2))
+        (writedir / "hybrid_mapping.json").write_text(
+            json.dumps(self._hybrid_mapping_record(hybrid), indent=2)
+        )
         self.hybrid = hybrid
         self.hybrid_writer = writer
 
@@ -588,12 +601,24 @@ class QligFEP:
                 {
                     "hybrid_index": atom.index + 1,
                     "name": atom.name,
-                    "class": {"core": "core", "A": f"unique_{self.lig1}", "B": f"unique_{self.lig2}"}[atom.origin],
-                    f"{self.lig1}_atom": hybrid.lig_a.atoms[atom.a_idx].name if atom.a_idx is not None else None,
-                    f"{self.lig2}_atom": hybrid.lig_b.atoms[atom.b_idx].name if atom.b_idx is not None else None,
+                    "class": {"core": "core", "A": f"unique_{self.lig1}", "B": f"unique_{self.lig2}"}[
+                        atom.origin
+                    ],
+                    f"{self.lig1}_atom": hybrid.lig_a.atoms[atom.a_idx].name
+                    if atom.a_idx is not None
+                    else None,
+                    f"{self.lig2}_atom": hybrid.lig_b.atoms[atom.b_idx].name
+                    if atom.b_idx is not None
+                    else None,
                 }
             )
-        record = {"mode": hybrid.mode, "lig1": self.lig1, "lig2": self.lig2, "atoms": atoms}
+        record = {
+            "mode": hybrid.mode,
+            "core": self.hybrid_core,
+            "lig1": self.lig1,
+            "lig2": self.lig2,
+            "atoms": atoms,
+        }
         changed = hybrid.changed_core_bonds()
         if changed:
             record["changed_core_bonds"] = [
@@ -621,10 +646,14 @@ class QligFEP:
         if self.system == "protein":
             protein_contents = Path("protein.pdb").read_text()
             occupied = [
-                (a[8], a[9], a[10]) for a in map(pdb_parse_in, protein_contents.splitlines()) if isinstance(a, list)
+                (a[8], a[9], a[10])
+                for a in map(pdb_parse_in, protein_contents.splitlines())
+                if isinstance(a, list)
             ]
         hybrid = writer.h
-        shift = shift_from_ligand_collision([tuple(a.coord) for a in hybrid.atoms], occupied) if occupied else 0.0
+        shift = (
+            shift_from_ligand_collision([tuple(a.coord) for a in hybrid.atoms], occupied) if occupied else 0.0
+        )
         for atom in hybrid.atoms:
             atom.coord = atom.coord + shift
         lines = writer.pdb_lines(atom_offset=self.atomoffset, resnr=self.residueoffset + 1)
@@ -754,8 +783,7 @@ class QligFEP:
             n_ions = abs(ions_charge)
             self.ion_type = chloride if ions_charge < 0 else "SOD"
             logger.info(
-                f"Matching protein leg charge {self.protein_charge}: "
-                f"placing {n_ions} {self.ion_type} ion(s)"
+                f"Matching protein leg charge {self.protein_charge}: placing {n_ions} {self.ion_type} ion(s)"
             )
         else:
             n_ions = abs(delta_q)

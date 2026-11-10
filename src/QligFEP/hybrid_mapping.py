@@ -26,6 +26,11 @@ Q-specific (both modes)
     Deviation: timemachine keeps H atoms mapped when their X-H length changes (it has no
     constraints); Q SHAKEs X-H bonds with a length fixed at the start of each run, so such
     hydrogens are demapped as in OpenFE.
+
+Restraint-based core (``core_method``, either mode)
+    The Kartograf mapping can be shrunk with the dual-topology ``RestraintSetter`` rules
+    (e.g. ``heavyatom_p``): ring systems are shared only when fully equivalent, so a ring
+    fusion present in only one ligand stays wholly unique to that ligand.
 """
 
 from __future__ import annotations
@@ -105,6 +110,54 @@ def kartograf_mapping(
 # --------------------------------------------------------------------------------------
 # Post-processing
 # --------------------------------------------------------------------------------------
+
+
+def restraint_core_filter(
+    lig_a: LigandParameters,
+    lig_b: LigandParameters,
+    mol_a: Chem.Mol,
+    mol_b: Chem.Mol,
+    mapping: dict[int, int],
+    core_method: str,
+) -> dict[int, int]:
+    """Keep only the core atoms ``RestraintSetter`` would restrain with ``core_method``.
+
+    ``core_method`` is a ``--restraint_method`` string such as ``heavyatom_p``. The heavy-atom
+    part of ``mapping`` is passed to ``RestraintSetter`` in place of its own Kartograf mapping,
+    so ring systems (fused rings merged into one system) are shared only when they are fully
+    equivalent in both ligands, together with the substituents that match atom by atom. A ring
+    fusion present in only one ligand then stays unmapped and the whole ring system is unique to
+    its own ligand, as in the dual topology. A mapped hydrogen is kept when its heavy atom is.
+    """
+    from .CLI.utils import parse_restraint_method
+    from .restraints.restraint_setter import RestraintSetter
+
+    if core_method == "overlap":
+        raise ValueError("`overlap` does not define an atom mapping and cannot select a hybrid core")
+    params = parse_restraint_method(core_method)
+    params.pop("kartograf_max_atom_distance", None)
+    if params.get("kartograf_native"):
+        return dict(mapping)
+
+    def is_h(lig, i):
+        return lig.atoms[i].element == "H"
+
+    heavy = {a: b for a, b in mapping.items() if not is_h(lig_a, a) and not is_h(lig_b, b)}
+    setter = RestraintSetter(mol_a, mol_b, atom_mapping=heavy)
+    kept = {int(a): int(b) for a, b in setter.set_restraints(**params).items()}
+    kept = {a: b for a, b in kept.items() if heavy.get(a) == b}
+
+    def parent(lig, h):
+        return next(x for bond in lig.bonds if h in bond for x in bond if x != h)
+
+    out = dict(kept)
+    for a, b in mapping.items():
+        if is_h(lig_a, a) and is_h(lig_b, b) and kept.get(parent(lig_a, a)) == parent(lig_b, b):
+            out[a] = b
+    dropped = [lig_a.atoms[a].name for a in heavy if a not in kept]
+    if dropped:
+        logger.info(f"Hybrid core ({core_method}): unmapping heavy atoms {dropped} of {lig_a.name}")
+    return dict(sorted(out.items()))
 
 
 def _bond_set(lig: LigandParameters) -> set[frozenset]:
@@ -258,12 +311,16 @@ def hybrid_core_mapping(
     atom_max_distance: float | None = None,
     mapping: dict[int, int] | None = None,
     allow_bond_changes: bool = False,
+    core_method: str = "kartograf",
 ) -> dict[int, int]:
     """Compute (or sanitise a given) core mapping ``{A index: B index}`` for a hybrid topology.
 
     ``allow_bond_changes`` keeps core atoms whose heavy-atom bonds differ between the two
     ligands (e.g. isopropyl -> cyclopropyl ring closure); the hybrid then switches each
     such bond on only in its own state.
+
+    ``core_method`` is ``kartograf`` (keep the mode's Kartograf mapping) or a restraint method
+    such as ``heavyatom_p``, which shrinks the core with :func:`restraint_core_filter`.
     """
     mol_a, mol_b = load_sdf(sdf_a), load_sdf(sdf_b)
     check_sdf_matches_lib(mol_a, lig_a)
@@ -272,6 +329,8 @@ def hybrid_core_mapping(
         mapping = kartograf_mapping(mol_a, mol_b, mode, atom_max_distance, allow_bond_changes)
     n_initial = len(mapping)
     mapping = drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping)
+    if core_method != "kartograf":
+        mapping = restraint_core_filter(lig_a, lig_b, mol_a, mol_b, mapping, core_method)
     # OpenFE does this because of constraints. timemachine has no constraints, but Q SHAKEs
     # X-H bonds and only sets the constraint length once (at the start of a run), which
     # would be wrong during non-equilibrium switching, so we demap in both modes.

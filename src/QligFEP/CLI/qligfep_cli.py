@@ -55,6 +55,7 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
             "hybrid_topology": args.hybrid_topology,
             "hybrid_max_distance": args.hybrid_max_distance,
             "hybrid_bond_changes": args.hybrid_bond_changes,
+            "hybrid_core": args.hybrid_core,
         }
         if args.protein_charge is not None:
             param_dict["protein_charge"] = args.protein_charge
@@ -102,6 +103,9 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
         elif k in ("hybrid_topology", "hybrid_max_distance"):
             if v is not None:
                 command_str += f" --{k.replace('_', '-')} {v}"
+        elif k == "hybrid_core":
+            if v != "kartograf":
+                command_str += f" --hybrid-core {v}"
         elif k == "hybrid_bond_changes":
             if v:
                 command_str += " --hybrid-bond-changes"

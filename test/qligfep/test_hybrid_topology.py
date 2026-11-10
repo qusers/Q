@@ -25,13 +25,20 @@ from QligFEP.hybrid_topology import (
 )
 
 RES = Path(__file__).parent / "resources" / "hybrid"
-# (ligand 1, ligand 2, allow core bond changes)
+# (ligand 1, ligand 2, allow core bond changes, core method)
 EDGES = [
-    ("ejm_31", "ejm_42", False),  # methyl -> ethyl
-    ("ejm_31", "ejm_45", False),  # methyl -> cyclopropylmethyl
-    ("ejm_42", "ejm_54", False),  # C -> N element change in the core
-    ("ejm_42", "ejm_46", False),  # partly mapped ring: tmd drops a junction bond
-    ("ejm_43", "ejm_46", True),  # isopropyl -> cyclopropyl: ring-closing bond only in ligand 2
+    ("ejm_31", "ejm_42", False, "kartograf"),  # methyl -> ethyl
+    ("ejm_31", "ejm_45", False, "kartograf"),  # methyl -> cyclopropylmethyl
+    ("ejm_42", "ejm_54", False, "kartograf"),  # C -> N element change in the core
+    ("ejm_42", "ejm_46", False, "kartograf"),  # partly mapped ring: tmd drops a junction bond
+    ("ejm_43", "ejm_46", True, "kartograf"),  # isopropyl -> cyclopropyl: ring-closing bond only in ligand 2
+    (
+        "cdk8_15",
+        "cdk8_18",
+        False,
+        "kartograf",
+    ),  # dimethoxyphenyl -> indazole: phenyl maps onto the fused ring
+    ("cdk8_15", "cdk8_18", False, "heavyatom_p"),  # same edge, ring systems kept whole
 ]
 MODES = ["openfe", "tmd"]
 
@@ -39,13 +46,19 @@ MODES = ["openfe", "tmd"]
 @pytest.fixture(scope="module")
 def hybrids():
     out = {}
-    for a, b, bc in EDGES:
+    for a, b, bc, core in EDGES:
         lig_a, lig_b = read_ligand_parameters(a, RES), read_ligand_parameters(b, RES)
         for mode in MODES:
             mapping = hybrid_core_mapping(
-                lig_a, lig_b, RES / f"{a}.sdf", RES / f"{b}.sdf", mode, allow_bond_changes=bc
+                lig_a,
+                lig_b,
+                RES / f"{a}.sdf",
+                RES / f"{b}.sdf",
+                mode,
+                allow_bond_changes=bc,
+                core_method=core,
             )
-            out[(a, b, bc, mode)] = HybridTopology(
+            out[(a, b, bc, core, mode)] = HybridTopology(
                 lig_a, lig_b, mapping, mode=mode, allow_core_bond_changes=bc
             )
     return out
@@ -246,7 +259,7 @@ def test_end_states_reproduce_each_ligand(hybrids, edge, mode):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_fep_atoms_and_charges(hybrids, mode):
-    h = hybrids[("ejm_31", "ejm_45", False, mode)]
+    h = hybrids[("ejm_31", "ejm_45", False, "kartograf", mode)]
     w = HybridWriter(h)
     q1 = sum(w.charges(a.index)[0] for a in h.atoms)
     q2 = sum(w.charges(a.index)[1] for a in h.atoms)
@@ -268,7 +281,7 @@ def test_fep_atoms_and_charges(hybrids, mode):
 def test_dropped_junction_bond(hybrids, mode):
     """A dummy ring carbon bonded to two core atoms: tmd keeps one attachment in the dummy
     state and switches the other off; openfe keeps both."""
-    h = hybrids[("ejm_42", "ejm_46", False, mode)]
+    h = hybrids[("ejm_42", "ejm_46", False, "kartograf", mode)]
     junction = [
         t
         for t in h.terms["bond"]
@@ -285,7 +298,7 @@ def test_dropped_junction_bond(hybrids, mode):
 def test_core_bond_change(hybrids, mode):
     """isopropyl -> cyclopropyl: the ring-closing bond exists only in state 2, and every core
     pair that is 1-2/1-3 in one state but would interact in the other is excluded."""
-    h = hybrids[("ejm_43", "ejm_46", True, mode)]
+    h = hybrids[("ejm_43", "ejm_46", True, "kartograf", mode)]
     changed = h.changed_core_bonds()
     assert len(changed) == 1
     assert changed[0].p1 is None and changed[0].p2 is not None
@@ -304,10 +317,37 @@ def test_core_bond_change(hybrids, mode):
         HybridTopology(lig_a, lig_b, h.mapping, mode=mode)
 
 
+def _split_ring_systems(lig, sdf, mapped):
+    """Ring systems (fused rings merged) of ``lig`` that are only partly in the core."""
+    from rdkit import Chem
+
+    from QligFEP.restraints.atom_mapping import AtomMapperHelper
+
+    mol = Chem.RemoveHs(Chem.MolFromMolFile(str(sdf), removeHs=False))
+    systems = AtomMapperHelper().identify_and_enumerate_rings(mol).values()
+    return [sorted(lig.atoms[i].name for i in s) for s in systems if 0 < len(s & mapped) < len(s)]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_restraint_core_keeps_ring_systems_whole(hybrids, mode):
+    """With ``heavyatom_p`` the phenyl of cdk8_15 is not mapped onto half of cdk8_18's indazole:
+    each ring system is either fully shared or fully unique to its own ligand."""
+    a, b = "cdk8_15", "cdk8_18"
+    loose = hybrids[(a, b, False, "kartograf", mode)]
+    strict = hybrids[(a, b, False, "heavyatom_p", mode)]
+    assert _split_ring_systems(loose.lig_b, RES / f"{b}.sdf", set(loose.mapping.values()))
+    assert not _split_ring_systems(strict.lig_a, RES / f"{a}.sdf", set(strict.mapping))
+    assert not _split_ring_systems(strict.lig_b, RES / f"{b}.sdf", set(strict.mapping.values()))
+    assert set(strict.mapping.items()) < set(loose.mapping.items())
+    # the dimethoxyphenyl and the methylindazole both hang off the shared CH2 linker
+    unique_a = {x.name for x in strict.atoms if x.origin == "A" and x.name[0] != "H"}
+    assert {"C15", "C16", "C17", "C18", "C19", "C20"} <= unique_a
+
+
 def test_core_masses_follow_mode(hybrids):
     """openfe uses the mean endpoint mass, tmd the larger one (element-changing edge)."""
     for mode, combine in (("openfe", lambda a, b: 0.5 * (a + b)), ("tmd", max)):
-        h = hybrids[("ejm_42", "ejm_54", False, mode)]
+        h = hybrids[("ejm_42", "ejm_54", False, "kartograf", mode)]
         w = HybridWriter(h)
         changed = [
             a
@@ -321,8 +361,8 @@ def test_core_masses_follow_mode(hybrids):
 
 
 def test_tmd_drops_dummy_torsions_openfe_keeps_them(hybrids):
-    h_ofe = hybrids[("ejm_31", "ejm_42", False, "openfe")]
-    h_tmd = hybrids[("ejm_31", "ejm_42", False, "tmd")]
+    h_ofe = hybrids[("ejm_31", "ejm_42", False, "kartograf", "openfe")]
+    h_tmd = hybrids[("ejm_31", "ejm_42", False, "kartograf", "tmd")]
     assert not any(t.changes for terms in h_ofe.terms.values() for t in terms)
     tors = [t for t in h_tmd.terms["torsion"] if t.changes]
     assert tors and all((t.p1 is None) != (t.p2 is None) for t in tors)
@@ -330,8 +370,15 @@ def test_tmd_drops_dummy_torsions_openfe_keeps_them(hybrids):
 
 @pytest.mark.slow
 @pytest.mark.integration
-@pytest.mark.parametrize("mode", MODES)
-def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
+@pytest.mark.parametrize(
+    "mode, lig1, lig2, core",
+    [
+        ("openfe", "ejm_31", "ejm_42", "kartograf"),
+        ("tmd", "ejm_31", "ejm_42", "kartograf"),
+        ("openfe", "cdk8_15", "cdk8_18", "heavyatom_p"),
+    ],
+)
+def test_qligfep_cli_hybrid_water_leg(tmp_path, mode, lig1, lig2, core):
     """Full qligfep setup of a water leg (runs qprep)."""
     from QligFEP.CLI.parser_base import parse_arguments  # noqa: F401  (import check)
     from QligFEP.CLI.qligfep_cli import main
@@ -339,7 +386,7 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
 
     if not (BIN / "qprep").exists():
         pytest.skip("qprep binary not available")
-    for lig in ("ejm_31", "ejm_42"):
+    for lig in (lig1, lig2):
         for ext in ("lib", "prm", "pdb", "sdf"):
             shutil.copy(RES / f"{lig}.{ext}", tmp_path)
     water = Path(__file__).parents[2] / "tutorials" / "Tyk2" / "setupFEP" / "water.pdb"
@@ -349,8 +396,8 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
     import os
 
     args = argparse.Namespace(
-        lig1="ejm_31",
-        lig2="ejm_42",
+        lig1=lig1,
+        lig2=lig2,
         FF="AMBER14sb",
         system="water",
         cluster="LOCAL",
@@ -382,6 +429,7 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
         hybrid_topology=mode,
         hybrid_max_distance=None,
         hybrid_bond_changes=False,
+        hybrid_core=core,
     )
     cwd = os.getcwd()
     try:
@@ -389,12 +437,13 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode):
         main(args)
     finally:
         os.chdir(cwd)
-    inp = tmp_path / "FEP_ejm_31_ejm_42" / "inputfiles"
+    inp = tmp_path / f"FEP_{lig1}_{lig2}" / "inputfiles"
     fep = (inp / "FEP1.fep").read_text()
-    assert "LID" not in (inp / "ejm_31_ejm_42.pdb").read_text()
+    assert "LID" not in (inp / f"{lig1}_{lig2}.pdb").read_text()
     assert "[excluded_pairs]" in fep
     assert "qprep ended normally" in (inp / "qprep.out").read_text() or (inp / "dualtop.top").exists()
     md = (inp / "md_0500_0500.inp").read_text()
     assert "[distance_restraints]\n\n" in md or "[distance_restraints]" not in md
     record = json.loads((inp / "hybrid_mapping.json").read_text())
     assert record["mode"] == mode
+    assert record["core"] == core

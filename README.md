@@ -342,6 +342,16 @@ both states, so they never meet at bonded distance. Neither OpenFE nor
 timemachine allows this, so it is off by default. The changed bonds are listed
 in `hybrid_mapping.json`.
 
+Pass `--hybrid-core heavyatom_p` (or any other `--restraint_method` value) to choose
+the core the same way the dual topology chooses its restrained atoms. The
+mode's Kartograf mapping is filtered by `RestraintSetter`. A ring system (fused
+rings count as one system) is shared only if it is fully equivalent in both
+ligands; matching substituents are shared along with it. A ring fusion present
+in only one ligand therefore stays entirely in that ligand. For example, in
+cdk8 15 → 18 the dimethoxyphenyl and the methylindazole both become unique
+groups on the shared CH2 linker. Without the filter, the phenyl would be mapped
+onto half of the indazole. The default, `kartograf`, applies no filter.
+
 Q mixes the two end-state energies linearly, so each mode reproduces the
 reference code's end states, not its intermediate-λ path. Charge-changing edges
 are not yet supported in hybrid mode unless `--charge-method none` is used.

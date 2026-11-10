@@ -38,7 +38,13 @@ class RestraintSetter:
         self.atom_mapping: kartagraf's `componentA_to_componentB` mapping dictionary
     """
 
-    def __init__(self, molA: str, molB: str, kartograf_max_atom_distance: float | int = 0.95) -> None:
+    def __init__(
+        self,
+        molA: str,
+        molB: str,
+        kartograf_max_atom_distance: float | int = 0.95,
+        atom_mapping: dict[int, int] | None = None,
+    ) -> None:
         """Initialize the RestraintSetter class with two molecules to have their atoms mapped
         for the FEP restraint definition.
 
@@ -47,9 +53,15 @@ class RestraintSetter:
             molB: path to the molecule B file (sdf format).
             kartograf_max_atom_distance: maximum distance between atoms to be considered for mapping.
                 Defaults to 0.95.
+            atom_mapping: optional heavy-atom mapping ``{A index: B index}`` to filter instead of
+                computing one with Kartograf (used to pick the core of hybrid topologies).
         """
         self._load_molecules(molA, molB)
-        self._map_molecules(kartograf_max_atom_distance)
+        if atom_mapping is None:
+            self._map_molecules(kartograf_max_atom_distance)
+        else:
+            self.kartograf_mapping = None
+            self.atom_mapping = {int(a): int(b) for a, b in atom_mapping.items()}
 
     @staticmethod
     def input_to_small_molecule_component(

@@ -62,6 +62,8 @@ def create_call(**kwargs):
         template += " -hmd {hybrid_max_distance}"
     if kwargs.get("hybrid_bond_changes"):
         template += " -hbc"
+    if kwargs.get("hybrid_core", "kartograf") != "kartograf":
+        template += " -hc {hybrid_core}"
     return template.format(**kwargs)
 
 
@@ -175,6 +177,7 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
                 hybrid_topology=args.hybrid_topology,
                 hybrid_max_distance=args.hybrid_max_distance,
                 hybrid_bond_changes=args.hybrid_bond_changes,
+                hybrid_core=args.hybrid_core,
             )
             command = create_call(**call_kwargs)
             logger.info(f"Submitting the command:\n{command}")
