@@ -182,9 +182,9 @@ class QligFEP:
         if hybrid_core != "kartograf":
             if hybrid_topology is None:
                 raise ValueError("hybrid_core requires hybrid_topology ('openfe' or 'tmd')")
-            parse_restraint_method(hybrid_core)  # validate early
             if hybrid_core == "overlap":
                 raise ValueError("hybrid_core='overlap' does not define an atom mapping")
+            parse_restraint_method(hybrid_core)  # validate early
         self.hybrid_core = hybrid_core
         self.hybrid = None
         self.hybrid_writer = None

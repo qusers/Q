@@ -351,6 +351,12 @@ in only one ligand therefore stays entirely in that ligand. For example, in
 cdk8 15 → 18 the dimethoxyphenyl and the methylindazole both become unique
 groups on the shared CH2 linker. Without the filter, the phenyl would be mapped
 onto half of the indazole. The default, `kartograf`, applies no filter.
+On the test edges, the heavy atoms in the resulting core are exactly the atoms
+`RestraintSetter` restrains. The core must still be a single connected fragment
+with consistent bonds and chirality, so any restrained atom dropped for that
+reason (e.g. one of two equivalent rings separated by a part that differs) is
+logged. A ring opening or closure is never an equivalent ring, so
+`--hybrid-bond-changes` has no effect together with `--hybrid-core`.
 
 Q mixes the two end-state energies linearly, so each mode reproduces the
 reference code's end states, not its intermediate-λ path. Charge-changing edges

@@ -329,6 +329,25 @@ def _split_ring_systems(lig, sdf, mapped):
 
 
 @pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("edge", sorted({(a, b) for a, b, _, _ in EDGES}))
+def test_restraint_core_matches_dual_topology_restraints(edge, mode):
+    """The heavy atoms of a ``heavyatom_p`` hybrid core are the atoms the dual topology restrains."""
+    from QligFEP.CLI.utils import parse_restraint_method
+    from QligFEP.restraints.restraint_setter import RestraintSetter
+
+    a, b = edge
+    lig_a, lig_b = read_ligand_parameters(a, RES), read_ligand_parameters(b, RES)
+    params = parse_restraint_method("heavyatom_p")
+    params.pop("kartograf_max_atom_distance")
+    restrained = RestraintSetter(RES / f"{a}.sdf", RES / f"{b}.sdf").set_restraints(**params)
+    mapping = hybrid_core_mapping(
+        lig_a, lig_b, RES / f"{a}.sdf", RES / f"{b}.sdf", mode, core_method="heavyatom_p"
+    )
+    heavy = {i: j for i, j in mapping.items() if lig_a.atoms[i].element != "H"}
+    assert heavy == {int(i): int(j) for i, j in restrained.items()}
+
+
+@pytest.mark.parametrize("mode", MODES)
 def test_restraint_core_keeps_ring_systems_whole(hybrids, mode):
     """With ``heavyatom_p`` the phenyl of cdk8_15 is not mapped onto half of cdk8_18's indazole:
     each ring system is either fully shared or fully unique to its own ligand."""

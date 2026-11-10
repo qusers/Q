@@ -329,8 +329,10 @@ def hybrid_core_mapping(
         mapping = kartograf_mapping(mol_a, mol_b, mode, atom_max_distance, allow_bond_changes)
     n_initial = len(mapping)
     mapping = drop_hydrogen_heavy_pairs(lig_a, lig_b, mapping)
+    filtered = None
     if core_method != "kartograf":
         mapping = restraint_core_filter(lig_a, lig_b, mol_a, mol_b, mapping, core_method)
+        filtered = dict(mapping)
     # OpenFE does this because of constraints. timemachine has no constraints, but Q SHAKEs
     # X-H bonds and only sets the constraint length once (at the start of a run), which
     # would be wrong during non-equilibrium switching, so we demap in both modes.
@@ -358,6 +360,14 @@ def hybrid_core_mapping(
             )
             for x in drop:
                 mapping.pop(x, None)
+    if filtered is not None:
+        lost = [lig_a.atoms[a].name for a in filtered if a not in mapping and lig_a.atoms[a].element != "H"]
+        if lost:
+            logger.warning(
+                f"Hybrid core ({core_method}): {lost} of {lig_a.name} would be restrained in the dual "
+                "topology but are unique atoms here (core bond changes, chirality or a disconnected "
+                "core fragment)"
+            )
     check_min_mapped_heavy_atoms(lig_a, lig_b, mapping)
     check_single_triple_bonds(mol_a, mol_b, mapping)
     logger.info(
