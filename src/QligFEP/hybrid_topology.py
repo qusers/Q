@@ -1026,18 +1026,23 @@ class DummyGroup:
 
 
 def find_dummy_groups(hybrid: HybridTopology) -> list[DummyGroup]:
-    """Reproduce timemachine's ``find_dummy_groups_and_anchors`` on the hybrid graph.
+    """Dummy groups and anchors chosen with the rule of timemachine's ``find_dummy_groups_and_anchors``.
 
-    For each side, the unique atoms are split into connected components after removing the
-    core; each component is assigned one core neighbour as bond anchor; components sharing
-    an anchor are merged; finally a core neighbour of the anchor is chosen as angle anchor.
-    timemachine takes the first valid candidate; here candidates are taken in hybrid-index
-    order, preferring anchors that have an angle anchor available.
+    For each side, the unique atoms are split into connected components after removing the core.
+    Each component takes as bond anchor j its core neighbour with the lowest index in the ligand
+    that owns the component; components sharing a bond anchor are merged. The angle anchor k is
+    the first core neighbour of j, in that ligand's bond-list order, whose bond to j exists in
+    both ligands (``None``, with a warning, if there is none). timemachine takes the first
+    candidate of the same enumeration and itself calls the choice arbitrary.
     """
     groups: list[DummyGroup] = []
     hadj = adjacency(hybrid.n_atoms, hybrid.bonds)
     core = {a.index for a in hybrid.atoms if a.origin == "core"}
+    bonds_a = {frozenset(hybrid.a2h[x] for x in b) for b in hybrid.lig_a.bonds}
+    bonds_b = {frozenset(hybrid.b2h[x] for x in b) for b in hybrid.lig_b.bonds}
     for side in ("A", "B"):
+        lig, to_h = (hybrid.lig_a, hybrid.a2h) if side == "A" else (hybrid.lig_b, hybrid.b2h)
+        own = {h: i for i, h in to_h.items()}  # hybrid index -> index in the owning ligand
         unique = {a.index for a in hybrid.atoms if a.origin == side}
         seen: set[int] = set()
         by_anchor: dict[int, set[int]] = {}
@@ -1052,14 +1057,13 @@ def find_dummy_groups(hybrid: HybridTopology) -> list[DummyGroup]:
                 comp.add(x)
                 stack.extend(n for n in hadj[x] if n in unique and n not in comp)
             seen |= comp
-            candidates = sorted({n for x in comp for n in hadj[x] if n in core})
+            candidates = sorted({n for x in comp for n in hadj[x] if n in core}, key=own.__getitem__)
             if not candidates:
                 raise ValueError(
                     f"Unique atoms {sorted(comp)} of ligand {side} are not bonded to the core; "
                     "the hybrid would be disconnected"
                 )
-            with_angle = [c for c in candidates if any(n in core for n in hadj[c])]
-            anchor = (with_angle or candidates)[0]
+            anchor = candidates[0]
             if len(candidates) > 1:
                 logger.debug(
                     f"Dummy group {sorted(comp)} ({side}) has several core neighbours {candidates}; "
@@ -1067,8 +1071,16 @@ def find_dummy_groups(hybrid: HybridTopology) -> list[DummyGroup]:
                 )
             by_anchor.setdefault(anchor, set()).update(comp)
         for anchor, atoms in sorted(by_anchor.items()):
-            angle_candidates = sorted(n for n in hadj[anchor] if n in core)
-            angle_anchor = angle_candidates[0] if angle_candidates else None
+            j = own[anchor]
+            neighbours = [to_h[y] for bond in lig.bonds if j in bond for y in bond if y != j]
+            angle_anchor = next(
+                (
+                    k
+                    for k in neighbours
+                    if k in core and frozenset((anchor, k)) in bonds_a and frozenset((anchor, k)) in bonds_b
+                ),
+                None,
+            )
             if angle_anchor is None:
                 logger.warning(f"Dummy group anchored on hybrid atom {anchor + 1} has no angle anchor")
             groups.append(DummyGroup(side, frozenset(atoms), anchor, angle_anchor))
