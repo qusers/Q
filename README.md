@@ -52,7 +52,7 @@ then create the project environment:
 ```bash
 micromamba create -n qligfep_new python=3.11
 micromamba activate qligfep_new
-micromamba install gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 michellab::fkcombu konnektor -c conda-forge --yes
+micromamba install gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 michellab::fkcombu konnektor -c conda-forge --yes
 ```
 
 After activating the environment, [clone the repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository), enter the `Q` directory with `cd Q/`, and install the `QligFEP` Python package. This package contains both the QligFEP and QresFEP workflows:
@@ -66,7 +66,7 @@ The `qprep` Fortran binary will be automatically compiled during installation.
 <summary>To install everything in one line...</summary>
 
 ```bash
-micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 michellab::fkcombu konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install -e .
+micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 michellab::fkcombu konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install -e .
 ```
 </details>
 
@@ -75,7 +75,7 @@ micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17
 As on Linux, [clone the repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository), enter the `Q` directory with `cd Q/`, create the environment, and install QligFEP:
 
 ``` bash
-micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 davidararipe::kcombu_bss konnektor -c conda-forge --yes
+micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 davidararipe::kcombu_bss konnektor -c conda-forge --yes
 micromamba activate qligfep_new
 python -m pip install joblib scipy tqdm
 python -m pip install -e .
@@ -87,7 +87,7 @@ The `qprep` Fortran binary will be automatically compiled during installation.
 <summary>To install everything in one line...</summary>
 
 ```bash
-micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 davidararipe::kcombu_bss konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install joblib scipy tqdm && python -m pip install -e .
+micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 davidararipe::kcombu_bss konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install joblib scipy tqdm && python -m pip install -e .
 ```
 </details>
 
@@ -325,8 +325,10 @@ needed.
 qligfep -l1 ejm_31 -l2 ejm_42 -FF AMBER14sb -s water -c LOCAL --hybrid-topology openfe
 ```
 
-Both modes need the ligand `.sdf` files next to the `.lib`, `.prm` and `.pdb`
-files. The atom mapping, and in `tmd` mode the dummy groups, are written to
+Both modes need `kartograf>=1.2.0` (the installation commands above install it;
+update older environments with `micromamba install -c conda-forge "kartograf>=1.2.0"`)
+and the ligand `.sdf` files next to the `.lib`, `.prm` and `.pdb` files. The
+atom mapping, and in `tmd` mode the dummy groups, are written to
 `inputfiles/hybrid_mapping.json`. Q-specific constraints apply to both modes:
 
 - hydrogens map only onto hydrogens;

@@ -36,6 +36,8 @@ Restraint-based core (``core_method``, either mode)
 from __future__ import annotations
 
 import itertools
+import re
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +49,20 @@ from .logger import logger
 OPENFE_MAX_DISTANCE = 0.95
 TMD_MAX_DISTANCE = 1.2
 MIN_MAPPED_HEAVY_ATOMS = 4
+# First Kartograf release with both `allow_partial_fused_rings` (1.1.0) and `allow_bond_breaks` (1.2.0).
+MIN_KARTOGRAF_VERSION = (1, 2, 0)
+
+
+def require_kartograf() -> None:
+    """Fail with an actionable message if the installed Kartograf is too old for hybrid topologies."""
+    installed = version("kartograf")
+    parsed = tuple(int(x) for x in re.findall(r"\d+", installed)[:3])
+    if parsed < MIN_KARTOGRAF_VERSION:
+        required = ".".join(map(str, MIN_KARTOGRAF_VERSION))
+        raise RuntimeError(
+            f"Hybrid topologies need kartograf>={required}, but {installed} is installed. Update it with "
+            f'`micromamba install -c conda-forge "kartograf>={required}"`.'
+        )
 
 
 def load_sdf(path: str | Path) -> Chem.Mol:
@@ -78,6 +94,7 @@ def kartograf_mapping(
     from gufe import SmallMoleculeComponent
     from kartograf import KartografAtomMapper
 
+    require_kartograf()
     if mode == "openfe":
         kwargs = dict(
             atom_max_distance=atom_max_distance or OPENFE_MAX_DISTANCE,

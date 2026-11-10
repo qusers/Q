@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from QligFEP.hybrid_mapping import hybrid_core_mapping
+from QligFEP import hybrid_mapping
+from QligFEP.hybrid_mapping import hybrid_core_mapping, require_kartograf
 from QligFEP.hybrid_topology import (
     HybridTopology,
     HybridWriter,
@@ -466,3 +467,16 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path, mode, lig1, lig2, core):
     record = json.loads((inp / "hybrid_mapping.json").read_text())
     assert record["mode"] == mode
     assert record["core"] == core
+
+
+@pytest.mark.parametrize(
+    "installed, ok", [("1.0.1", False), ("1.1.0", False), ("1.2.0", True), ("2.0.0", True)]
+)
+def test_require_kartograf(monkeypatch, installed, ok):
+    """Old Kartograf releases lack the mapper options the hybrid core needs; say so up front."""
+    monkeypatch.setattr(hybrid_mapping, "version", lambda _: installed)
+    if ok:
+        require_kartograf()
+    else:
+        with pytest.raises(RuntimeError, match=r"kartograf>=1\.2\.0.*" + installed):
+            require_kartograf()

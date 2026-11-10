@@ -88,6 +88,12 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
     # setup the logger with the desired log level
     setup_logger(level=args.log)
 
+    if args.hybrid_topology:
+        # Check once here, instead of letting every edge's qligfep call fail on an old Kartograf.
+        from ..hybrid_mapping import require_kartograf
+
+        require_kartograf()
+
     cwd = Path.cwd()
 
     if args.protein_only:
