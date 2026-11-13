@@ -38,6 +38,24 @@ interpolation, split electrostatics/sterics schedule) and timemachine (4D decoup
 staged torsions) are not reproduced; Q's own softcore handles the appearing/disappearing
 atoms.
 
+Attribution
+-----------
+This module was written for Q and its file formats, but the two flavours follow rules
+designed by other projects, whose source was consulted while writing it. Q is not
+affiliated with or endorsed by either project.
+
+* ``tmd`` follows timemachine (https://github.com/proteneer/timemachine), Copyright
+  2019-2025 Relay Therapeutics, Apache License 2.0: the dummy-group and anchor rule of
+  ``timemachine.fe.dummy`` / ``find_dummy_groups_and_anchors``, the dummy-state term
+  selection of ``setup_dummy_interactions`` and the mass rule of
+  ``SingleTopology.combine_masses`` (``timemachine/fe/single_topology.py``).
+* ``openfe`` follows OpenFE (https://github.com/OpenFreeEnergy/openfe), Copyright (c)
+  2022 OpenFreeEnergy, MIT License: the end states of its ``HybridTopologyFactory``,
+  which OpenFE adapted from perses (https://github.com/choderalab/perses), Copyright
+  (c) 2015-2017 Chodera lab // Memorial Sloan Kettering Cancer Center, MIT License.
+
+See ``THIRD_PARTY_NOTICES.md`` at the repository root for the licence texts.
+
 In both modes, terms that would couple a unique-A atom with a unique-B atom are always
 switched off (qprep generates them from the merged bond graph, but neither physical end
 state has them).

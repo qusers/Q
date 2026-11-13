@@ -31,6 +31,17 @@ Restraint-based core (``core_method``, either mode)
     The Kartograf mapping can be shrunk with the dual-topology ``RestraintSetter`` rules
     (e.g. ``heavyatom_p``): ring systems are shared only when fully equivalent, so a ring
     fusion present in only one ligand stays wholly unique to that ligand.
+
+Attribution
+    Written for Q, following rules designed by other projects whose source was consulted;
+    Q is not affiliated with or endorsed by them. The ``tmd`` rules follow timemachine
+    (https://github.com/proteneer/timemachine, Copyright 2019-2025 Relay Therapeutics,
+    Apache License 2.0; ``timemachine/fe/atom_mapping.py``). The ``openfe`` rules follow
+    OpenFE (https://github.com/OpenFreeEnergy/openfe, Copyright (c) 2022 OpenFreeEnergy,
+    MIT License; ``RelativeHybridTopologyProtocol`` in
+    ``src/openfe/protocols/openmm_rfe/hybridtop_protocols.py`` and ``_remove_constraints`` in
+    ``_rfe_utils/topologyhelpers.py``). Licence texts are in ``THIRD_PARTY_NOTICES.md`` at the
+    repository root.
 """
 
 from __future__ import annotations

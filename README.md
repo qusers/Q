@@ -364,6 +364,15 @@ Q mixes the two end-state energies linearly, so each mode reproduces the
 reference code's end states, not its intermediate-λ path. Charge-changing edges
 are not yet supported in hybrid mode unless `--charge-method none` is used.
 
+The two modes were written for Q but follow rules designed by other projects:
+`tmd` follows [timemachine](https://github.com/proteneer/timemachine) (Relay
+Therapeutics, Apache License 2.0) and `openfe` follows
+[OpenFE](https://github.com/OpenFreeEnergy/openfe) (MIT License), whose
+`HybridTopologyFactory` derives from [perses](https://github.com/choderalab/perses).
+Q is not affiliated with or endorsed by these projects. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the details and licence texts;
+please credit them as well when you publish results obtained with a hybrid topology.
+
 # 📊 Benchmarking
 
 Use the [QligFEP benchmarking repository](https://github.com/qusers/qligfepv2-BenchmarkExperiments)
@@ -391,6 +400,7 @@ To cite the latest version of QligFEP, cite:
 - [QligFEP](https://doi.org/10.1186/s13321-019-0348-5)
 - [QresFEP](https://doi.org/10.1021/acs.jctc.9b00538)
 - [QresFEP-2](https://doi.org/10.1038/s42004-025-01771-0)
+- Hybrid topologies: [timemachine](https://github.com/proteneer/timemachine) (`tmd` mode) and [OpenFE](https://doi.org/10.5281/zenodo.8344248) (`openfe` mode)
 
 # ⏩ Q-GPU
 
