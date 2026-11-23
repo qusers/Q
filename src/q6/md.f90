@@ -5981,6 +5981,17 @@ subroutine md_run
     if (nodeid .eq. 0) then
       write(*,'(a,es14.4)') 'Phase 2 final total energy:  ', E%potential
       write(*,*)
+      ! watpol adds to wshell%avtheta/avn_insh at every pot_energy call and
+      ! divides by itdis_update at every itdis_update-th MD step. Clear the
+      ! sums so that the minimizer's phase-2 calls are not counted into the
+      ! first average (they made it (n+100)/100 times too large). watpol
+      ! runs on the master only, so the sums live there. FIRE saves and
+      ! restores this state itself.
+      if (allocated(wshell)) then
+        wshell(:)%avtheta = 0.0
+        wshell(:)%avn_insh = 0.0
+      end if
+      write(*,'(a)') 'Water polarisation averages reset after the minimization.'
     end if
   end if
 
@@ -18290,6 +18301,7 @@ subroutine watpol
   integer                                         :: iw,is,i,i3,il,jl,jw,imin,jmin
   real(8)                                         :: dr,rw,rshell,rm,rc,scp
   real(8)                                         :: tmin,arg,avtdum,dv,f0
+  real(8)                                         :: pc(3),pm(3),lc,lm
   real(8), save                                   :: f1(9),f2(3)
   real(8), save                                   :: rmu(3),rcu(3)
 
@@ -18418,24 +18430,55 @@ subroutine watpol
       scp = rmu(1)*rcu(1)+rmu(2)*rcu(2)+rmu(3)*rcu(3)
       if ( scp .gt.  1.0 ) scp =  1.0
       if ( scp .lt. -1.0 ) scp = -1.0
-      f0 = sin ( acos(scp) )
-      if ( abs(f0) .lt. 1.e-12 ) f0 = 1.e-12
-      f0 = -1.0 / f0
-      f0 = dv*f0
+      ! pc, pm: the components of rcu and rmu perpendicular to the other;
+      ! both have length sin(theta).
+      pc(1) = rcu(1)-rmu(1)*scp
+      pc(2) = rcu(2)-rmu(2)*scp
+      pc(3) = rcu(3)-rmu(3)*scp
+      pm(1) = rmu(1)-rcu(1)*scp
+      pm(2) = rmu(2)-rcu(2)*scp
+      pm(3) = rmu(3)-rcu(3)*scp
+      lc = sqrt ( pc(1)*pc(1) + pc(2)*pc(2) + pc(3)*pc(3) )
 
-      f1(1) = -2.*(rcu(1)-rmu(1)*scp)/rm
-      f1(2) = -2.*(rcu(2)-rmu(2)*scp)/rm
-      f1(3) = -2.*(rcu(3)-rmu(3)*scp)/rm
-      f1(4) =     (rcu(1)-rmu(1)*scp)/rm
-      f1(5) =     (rcu(2)-rmu(2)*scp)/rm
-      f1(6) =     (rcu(3)-rmu(3)*scp)/rm
-      f1(7) =     (rcu(1)-rmu(1)*scp)/rm
-      f1(8) =     (rcu(2)-rmu(2)*scp)/rm
-      f1(9) =     (rcu(3)-rmu(3)*scp)/rm
+      if ( lc .lt. 1.0d-4 ) then
+        ! Near theta = 0 or pi, sin(acos(scp)) loses the angle (relative
+        ! error about 1e-16/theta**2) while pc and pm keep it, and the old
+        ! 1e-12 clamp inflated the force by up to 1e4, enough to make
+        ! SETTLE or SHAKE fail. Divide each vector by its own length: the
+        ! force is dv/rm and dv/rc along unit vectors. A vector of length
+        ! zero gives no force.
+        lm = sqrt ( pm(1)*pm(1) + pm(2)*pm(2) + pm(3)*pm(3) )
+        if ( lc .gt. 0.0d0 ) then
+          pc(:) = pc(:)/lc
+        else
+          pc(:) = 0.0d0
+        end if
+        if ( lm .gt. 0.0d0 ) then
+          pm(:) = pm(:)/lm
+        else
+          pm(:) = 0.0d0
+        end if
+        f0 = -dv
+      else
+        f0 = sin ( acos(scp) )
+        if ( abs(f0) .lt. 1.e-12 ) f0 = 1.e-12
+        f0 = -1.0 / f0
+        f0 = dv*f0
+      end if
 
-      f2(1) = ( rmu(1)-rcu(1)*scp)/rc
-      f2(2) = ( rmu(2)-rcu(2)*scp)/rc
-      f2(3) = ( rmu(3)-rcu(3)*scp)/rc
+      f1(1) = -2.*pc(1)/rm
+      f1(2) = -2.*pc(2)/rm
+      f1(3) = -2.*pc(3)/rm
+      f1(4) =     pc(1)/rm
+      f1(5) =     pc(2)/rm
+      f1(6) =     pc(3)/rm
+      f1(7) =     pc(1)/rm
+      f1(8) =     pc(2)/rm
+      f1(9) =     pc(3)/rm
+
+      f2(1) = pm(1)/rc
+      f2(2) = pm(2)/rc
+      f2(3) = pm(3)/rc
 
       d(i3+1) = d(i3+1) + f0 * ( f1(1) + f2(1) )
       d(i3+2) = d(i3+2) + f0 * ( f1(2) + f2(2) )
