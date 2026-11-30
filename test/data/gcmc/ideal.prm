@@ -1,0 +1,38 @@
+*------------------------------------------------
+* Parameters for the GCMC engine tests: three-site solvent with TIP3P
+* geometry and masses, no charges and no Lennard-Jones interactions
+*------------------------------------------------
+[options]
+name        ideal gas test parameters
+vdw_rule    geometric   ! vdW combination rule (geometric or arithmetic )
+scale_14         0.5         ! electrostatic 1-4 scaling factor
+switch_atoms  on       ! on = use switch atom; off = use charge group
+improper_definition explicit ! improper representation by 2 or four atoms
+improper_potential      periodic
+coulomb_constant 332.0716    ! Constant in electrostatic energy calculation; default = 332.
+force_field AMBER           ! Force Field Type (GROMOS (default), AMBER or CHARMM)
+
+[atom_types]
+*-iac------Avdw1------Avdw2-----Bvdw1------Avdw3-----Bvdw2&3----mass---SYBYL-name-old-comment
+OT         0.00       0.00      0.00       0.00      0.00       15.9994 1 ! no interactions
+HT         0.00       0.00      0.00       0.00      0.00        1.0080 1 ! no interactions
+
+[bonds]
+*iaci iacj   force.c.  dist.
+OT     HT       1106.000     0.957
+HT     HT         0.000     1.514
+
+[angles]
+*iaci iacj iack   forceK   angle0
+HT     OT     HT        200.00    104.5      0.00      0.00
+HT     HT     OT          0.00    127.740    0.00      0.00
+
+[torsions]
+*iaci iacj iack iacl    forceK  #minima phase  #paths
+* (unused: qprep needs one entry in this section)
+HT     OT     HT     HT        0.000     1.000     0.000     1.000
+
+[impropers]
+*iaci iacj iack iacl    forceK   imp0
+* (unused: qprep needs one entry in this section)
+HT     OT     HT     HT        0.000   180.000

@@ -1,0 +1,20 @@
+*------------------------------------------------------------------
+* Library for the GCMC engine tests: a three-site solvent without charges
+* and without Lennard-Jones interactions (an ideal gas of rigid molecules).
+* It keeps the residue name HOH because SETTLE asks for it.
+*------------------------------------------------------------------
+{HOH}            ! non-interacting three-site solvent
+    [info]
+        solvent 1
+        density 0.0335
+    [atoms]
+         1 O      OT          0.000
+         2 H1     HT          0.000
+         3 H2     HT          0.000
+    [bonds]
+       O      H1
+       O      H2
+       H1     H2
+    [charge_groups]
+        O     H1    H2
+*------------------------------------------------------------------

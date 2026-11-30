@@ -1,0 +1,31 @@
+*------------------------------------------------------------------
+* Minimal library for the GCMC engine tests: TIP3P water as solvent (HOH)
+* and the same molecule as a solute residue (CWT).
+*------------------------------------------------------------------
+{HOH}            ! TIP3P water, solvent
+    [info]
+        solvent 1
+        density 0.0335
+    [atoms]
+         1 O      OT         -0.834
+         2 H1     HT          0.417
+         3 H2     HT          0.417
+    [bonds]
+       O      H1
+       O      H2
+       H1     H2
+    [charge_groups]
+        O     H1    H2
+*------------------------------------------------------------------
+{CWT}            ! TIP3P water treated as a solute residue
+    [atoms]
+         1 O      OT         -0.834
+         2 H1     HT          0.417
+         3 H2     HT          0.417
+    [bonds]
+       O      H1
+       O      H2
+       H1     H2
+    [charge_groups]
+        O     H1    H2
+*------------------------------------------------------------------
