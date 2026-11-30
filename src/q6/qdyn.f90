@@ -92,6 +92,7 @@ program qdyn
     !remove things with code 0 and maybe excluded bonded interactions
 
     call prep_sim ! prepare for simulation (calc. inv. mass, total charge,...)
+    call gcmc_read_restart ! GCMC water states, while the restart file is open
     call close_input_files ! close input files
 
     call init_constraints
@@ -106,6 +107,9 @@ program qdyn
       call initial_shaking
       call stop_cm_translation
     end if
+
+    ! grand canonical water moves: region, water states and ghost pool
+    if (use_gcmc) call gcmc_init
   end if
 
 #if defined (USE_MPI)

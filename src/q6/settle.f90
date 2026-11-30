@@ -28,6 +28,7 @@ module settle
   integer, allocatable :: oxygen_atoms(:)
 
   public :: setup_settle, settle_positions, settle_is_active
+  public :: settle_set_waters, settle_get_geometry
 
 contains
 
@@ -68,6 +69,35 @@ subroutine setup_settle(d_oh, d_hh, m_o, m_h, waters)
   allocate(oxygen_atoms(size(waters)))
   oxygen_atoms = waters
 end subroutine setup_settle
+
+
+subroutine settle_set_waters(waters)
+!!-------------------------------------------------------------------------------
+!!  Replace the list of HOH oxygen atoms handled by SETTLE, keeping the cached
+!!  geometry and masses.  Used when the set of active waters changes during a
+!!  run (grand canonical insertions and deletions).  An empty list switches
+!!  SETTLE off until waters are assigned again.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: waters(:)
+
+  if (distance_oh <= 0.0d0) then
+    error stop 'settle_set_waters called before setup_settle'
+  end if
+  if (allocated(oxygen_atoms)) deallocate(oxygen_atoms)
+  allocate(oxygen_atoms(size(waters)))
+  oxygen_atoms = waters
+end subroutine settle_set_waters
+
+
+subroutine settle_get_geometry(d_oh, d_hh)
+!!-------------------------------------------------------------------------------
+!!  Return the rigid O-H and H-H distances configured by setup_settle.
+!!-------------------------------------------------------------------------------
+  real(8), intent(out) :: d_oh, d_hh
+
+  d_oh = distance_oh
+  d_hh = distance_hh
+end subroutine settle_get_geometry
 
 
 logical function settle_is_active()

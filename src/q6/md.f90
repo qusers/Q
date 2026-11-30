@@ -449,6 +449,61 @@ module md
   integer                   :: Ndegf_solute,Ndegfree_solute
   integer                   :: Ndegf_solvent,Ndegfree_solvent
   logical                   :: detail_temps  !controls whether or not solute and solvent temps are printed separately (true if solute and solvent degrees of freedom are both not zero)
+
+  !-----------------------------------------------------------------------
+  !       Grand canonical Monte Carlo (GCMC) of water
+  !-----------------------------------------------------------------------
+  ! Water insertion and deletion moves in a spherical region of a simulation
+  ! sphere (Adams formulation).  A ghost is a water that is present in the
+  ! topology but switched off: its atoms carry excl = .true., it sits at rest on
+  ! its topology coordinates and it is not constrained by SETTLE, so every sphere
+  ! routine that skips excluded waters skips it as well.
+  logical                   :: use_gcmc = .false.
+  integer, parameter        :: GCMC_GHOST = 0     ! in the topology, no interactions
+  integer, parameter        :: GCMC_ACTIVE = 1    ! interacting, owned by the region (closed mode)
+  integer, parameter        :: GCMC_BULK = 2      ! interacting, ordinary solvent
+  integer, parameter        :: GCMC_FIXED = 3     ! excluded by the topology, never touched
+  integer, parameter        :: GCMC_MODE_OPEN = 1, GCMC_MODE_CLOSED = 2
+  integer, parameter        :: GCMC_RESTART_MAGIC = 71436743
+  integer                   :: gcmc_mode = GCMC_MODE_OPEN
+  integer, allocatable      :: gcmc_state(:)      ! (nwat) class of each water
+  logical                   :: gcmc_restart_states = .false.  ! states came from the restart file
+  logical                   :: gcmc_restart_closed = .false.  ! the restart file comes from a closed-mode run
+  logical                   :: gcmc_restart_rng = .false.     ! random stream came from the restart file
+  logical                   :: gcmc_has_adams = .false.
+  real(8)                   :: gcmc_B = 0.0d0     ! Adams parameter in use
+  real(8)                   :: gcmc_mu_ex = 0.0d0 ! excess chemical potential (kcal/mol)
+  real(8)                   :: gcmc_rho = 0.0d0   ! bulk number density (molecules/A**3)
+  real(8)                   :: gcmc_shift = 0.0d0 ! offset added to B
+  logical                   :: gcmc_center_set = .false.
+  real(8)                   :: gcmc_center(3) = 0.0d0
+  real(8)                   :: gcmc_radius = 0.0d0
+  real(8)                   :: gcmc_volume = 0.0d0
+  real(8)                   :: gcmc_fk_wall = 20.0d0   ! closed-mode wall (kcal/mol/A**2)
+  real(8)                   :: gcmc_overlap = 0.0d0    ! optional overlap pre-screen (A), 0 = off
+  integer                   :: gcmc_pool = 0
+  integer                   :: gcmc_interval = 0
+  integer                   :: gcmc_moves = 20
+  logical                   :: gcmc_empty_start = .false.
+  character(len=200)        :: gcmc_file = ''
+  character(len=200)        :: gcmc_states_file = ''
+  integer                   :: gcmc_unit = -1, gcmc_states_unit = -1
+  ! running state
+  logical                   :: gcmc_trial = .false.    ! a trial energy evaluation is in progress
+  integer                   :: gcmc_n_ghost = 0
+  integer                   :: gcmc_n_region = 0       ! eligible waters in the region after the last batch
+  integer                   :: gcmc_ins_try = 0, gcmc_ins_acc = 0
+  integer                   :: gcmc_del_try = 0, gcmc_del_acc = 0
+  integer                   :: gcmc_batches = 0
+  real(8)                   :: gcmc_wall_energy = 0.0d0
+  real(8)                   :: gcmc_d_oh = 0.0d0, gcmc_d_hh = 0.0d0
+  ! degree-of-freedom counters before any ghost correction
+  integer                   :: gcmc_Ndegf0 = 0, gcmc_Ndegfree0 = 0
+  integer                   :: gcmc_Ndegf_solvent0 = 0, gcmc_Ndegfree_solvent0 = 0
+  ! private random number stream (L'Ecuyer combined generator)
+  integer                   :: gcmc_seed = 1
+  logical                   :: gcmc_seed_set = .false.        ! seed given in the input
+  integer                   :: gcmc_rng_s1 = 1, gcmc_rng_s2 = 1
 !-------------------------------------------------------------------------------
 !       END OF SHARED VARIABLES
 !-------------------------------------------------------------------------------
@@ -681,6 +736,9 @@ subroutine md_deallocate
 
   ! LRF arrays
   deallocate(iwhich_cgp, lrf, stat=alloc_status)
+
+  ! GCMC water states
+  deallocate(gcmc_state, stat=alloc_status)
 
   ! restraints
   deallocate(rstseq, stat=alloc_status)
@@ -1686,6 +1744,8 @@ subroutine close_output_files
     close (3)
     if ( itrj_cycle .gt. 0 ) close (10)
     if ( iene_cycle .gt. 0 ) close (11)
+    if ( gcmc_unit .ge. 0 ) close (gcmc_unit)
+    if ( gcmc_states_unit .ge. 0 ) close (gcmc_states_unit)
 end subroutine close_output_files
 
 
@@ -4032,6 +4092,106 @@ logical function initialize()
       if(prm_get_string_by_key('water', instring)) then
         write(*,30) 'water'
       end if
+      ! optional output files of the GCMC moves (used only with a [gcmc] section)
+      yes = prm_get_string_by_key('gcmc', gcmc_file, 'gcmc.log')
+      yes = prm_get_string_by_key('gcmc_states', gcmc_states_file, '')
+    end if
+
+    ! --- grand canonical Monte Carlo of water
+    use_gcmc = prm_open_section('gcmc')
+    if (use_gcmc) then
+      write(*,'(/,a)') 'Grand canonical Monte Carlo of water (GCMC) is enabled.'
+      if (box) then
+        write(*,'(a)') '>>> ERROR: GCMC is only available with the spherical boundary.'
+        initialize = .false.
+      end if
+      if (.not. equilibrium_simulation) then
+        write(*,'(a)') '>>> ERROR: GCMC cannot be combined with lambda_scaling (NEQ).'
+        initialize = .false.
+      end if
+      if (.not. constrain_solvent .or. solvent_constraint_algorithm /= CONSTRAINT_SETTLE) then
+        write(*,'(a)') '>>> ERROR: GCMC needs rigid water under SETTLE: constrain_solvent on with settle as the'
+        write(*,'(a)') '           solvent constraint_algorithm (the legacy shake_* keys select SHAKE).'
+        initialize = .false.
+      end if
+
+      gcmc_has_adams = prm_get_real8_by_key('adams', gcmc_B)
+      if (.not. gcmc_has_adams) then
+        if (.not. prm_get_real8_by_key('mu_excess', gcmc_mu_ex)) then
+          write(*,'(a)') '>>> ERROR: give adams, or both mu_excess and bulk_density (section gcmc).'
+          initialize = .false.
+        else if (.not. prm_get_real8_by_key('bulk_density', gcmc_rho)) then
+          write(*,'(a)') '>>> ERROR: bulk_density is required with mu_excess (section gcmc).'
+          initialize = .false.
+        else if (gcmc_rho <= 0.0d0) then
+          write(*,'(a)') '>>> ERROR: bulk_density must be positive (section gcmc).'
+          initialize = .false.
+        end if
+      end if
+      yes = prm_get_real8_by_key('adams_shift', gcmc_shift, 0.0d0)
+
+      gcmc_center_set = prm_get_line_by_key('center', instring)
+      if (gcmc_center_set) then
+        read(instring, *, iostat=fstat) gcmc_center(:)
+        if (fstat /= 0) then
+          write(*,'(a)') '>>> ERROR: center needs three coordinates (section gcmc).'
+          initialize = .false.
+        end if
+      end if
+      if (.not. prm_get_real8_by_key('radius', gcmc_radius)) then
+        write(*,'(a)') '>>> ERROR: radius not specified (section gcmc).'
+        initialize = .false.
+      else if (gcmc_radius <= 0.0d0) then
+        write(*,'(a)') '>>> ERROR: radius must be positive (section gcmc).'
+        initialize = .false.
+      end if
+
+      yes = prm_get_string_by_key('mode', instring, 'open')
+      call locase(instring)
+      select case (trim(instring))
+      case ('open')
+        gcmc_mode = GCMC_MODE_OPEN
+      case ('closed')
+        gcmc_mode = GCMC_MODE_CLOSED
+      case default
+        write(*,'(a)') '>>> ERROR: mode must be open or closed (section gcmc).'
+        initialize = .false.
+      end select
+      yes = prm_get_real8_by_key('wall_force', gcmc_fk_wall, 20.0d0)
+      if (gcmc_fk_wall < 0.0d0) then
+        write(*,'(a)') '>>> ERROR: wall_force must not be negative (section gcmc).'
+        initialize = .false.
+      end if
+
+      yes = prm_get_integer_by_key('pool', gcmc_pool, 0)
+      if (gcmc_pool < 0) then
+        write(*,'(a)') '>>> ERROR: pool must not be negative (section gcmc).'
+        initialize = .false.
+      end if
+      if (.not. prm_get_integer_by_key('interval', gcmc_interval)) then
+        write(*,'(a)') '>>> ERROR: interval not specified (section gcmc).'
+        initialize = .false.
+      else if (gcmc_interval <= 0) then
+        write(*,'(a)') '>>> ERROR: interval must be positive (section gcmc).'
+        initialize = .false.
+      else if (mod(gcmc_interval, NBcycle) /= 0) then
+        write(*,'(a,i0,a)') '>>> ERROR: interval must be a multiple of the non_bond list interval (', &
+          NBcycle, ') (section gcmc).'
+        initialize = .false.
+      end if
+      yes = prm_get_integer_by_key('moves', gcmc_moves, 20)
+      if (gcmc_moves < 0) then
+        write(*,'(a)') '>>> ERROR: moves must not be negative (section gcmc).'
+        initialize = .false.
+      end if
+      gcmc_seed_set = prm_get_integer_by_key('seed', gcmc_seed)
+      if (.not. gcmc_seed_set) gcmc_seed = 1
+      yes = prm_get_logical_by_key('empty_start', gcmc_empty_start, .false.)
+      yes = prm_get_real8_by_key('overlap_cutoff', gcmc_overlap, 0.0d0)
+      if (gcmc_overlap < 0.0d0) then
+        write(*,'(a)') '>>> ERROR: overlap_cutoff must not be negative (section gcmc).'
+        initialize = .false.
+      end if
     end if
 
     ! --- states, EQ
@@ -4868,16 +5028,17 @@ subroutine temperature(Temp,Tscale_solute,Tscale_solvent,Ekinmax)
 
     E%kinetic = Temp
 
-    Temp  = 2.0*Temp/boltz/real(Ndegf)
-    Tfree = 2.0*Tfree/boltz/real(Ndegfree)
+    ! max(..., 1): with GCMC every water can be a ghost, leaving no degrees of freedom
+    Temp  = 2.0*Temp/boltz/real(max(Ndegf, 1))
+    Tfree = 2.0*Tfree/boltz/real(max(Ndegfree, 1))
 
     if (detail_temps) then
       Temp_solute  = 2.0*Temp_solute /boltz/real(Ndegf_solute)
       Tfree_solute = 2.0*Tfree_solute/boltz/real(Ndegfree_solute)
       if ( Ndegf_solute .ne. Ndegfree_solute) Texcl_solute = 2.0*Texcl_solute/boltz/real(Ndegf_solute - Ndegfree_solute)
 
-      Temp_solvent  = 2.0*Temp_solvent /boltz/real(Ndegf_solvent)
-      Tfree_solvent = 2.0*Tfree_solvent/boltz/real(Ndegfree_solvent) ! Eq. S2 Marrink2010
+      Temp_solvent  = 2.0*Temp_solvent /boltz/real(max(Ndegf_solvent, 1))
+      Tfree_solvent = 2.0*Tfree_solvent/boltz/real(max(Ndegfree_solvent, 1)) ! Eq. S2 Marrink2010
       if ( Ndegf_solvent .ne. Ndegfree_solvent) Texcl_solvent = 2.0*Texcl_solvent/boltz/real(Ndegf_solvent - Ndegfree_solvent)
     end if
 
@@ -5435,8 +5596,14 @@ subroutine md_run
 
   ! calculate maximum temperature
   !**Martin Nervall-> Only master calc. temp for now.
+  ! temperature() leaves a factor untouched when its temperature is exactly zero
+  Tscale_solute = 1.0d0
+  Tscale_solvent = 1.0d0
   if (nodeid .eq. 0) then
     Ekinmax = 1000.0*Ndegf*boltz*Temp0/2.0/real(natom)
+    ! GCMC ghosts are left out of Ndegf but not of natom: keep the threshold of
+    ! the full system, or a run that starts with few waters would flag every atom
+    if (use_gcmc) Ekinmax = 1000.0*gcmc_Ndegf0*boltz*Temp0/2.0/real(natom)
 
     call temperature(Temp,Tscale_solute,Tscale_solvent,Ekinmax)
     !store old Temp
@@ -5708,6 +5875,12 @@ subroutine md_run
         call centered_heading('Nonbonded pair list generation', '-')
       end if
       call make_pair_lists
+#ifndef DUM
+      ! grand canonical water moves, on fresh pair lists and before the forces
+      if (use_gcmc) then
+        if (mod(istep, gcmc_interval) .eq. 0) call gcmc_batch
+      end if
+#endif
 #if defined(DUMP)
       write(*,332) 'solute-solute', 'solute-water', 'water-water', 'Q-solute', 'Q-water'
       write(*,333) nodeid, 'count', nbpp_pair, nbpw_pair, nbww_true_pair, nbqp_pair, 3*nqat*nbqw_pair
@@ -9971,6 +10144,8 @@ subroutine nbwwlist
     end if !if ia not excluded
     ! now mark the end of the list of molecules interacting with molecule iw
     ! by means of a zero element in the list
+    ! (excluded waters do not pass the check above, so make sure there is space)
+    if (nbww_pair .ge. calculation_assignment%ww%max) call reallocate_nonbondlist_ww
     nbww_pair = nbww_pair + 1
     nbww(nbww_pair) = 0     
   end do iwloop
@@ -10229,6 +10404,8 @@ subroutine nbwwlist_lrf
     end if !if ia not excluded
     !now mark the end of the list of molecules interacting with molecule iw
     !by means of a zero element in the list
+    ! (excluded waters do not pass the check above, so make sure there is space)
+    if (nbww_pair .ge. calculation_assignment%ww%max) call reallocate_nonbondlist_ww
     nbww_pair = nbww_pair + 1
     nbww(nbww_pair) = 0    
 
@@ -16101,6 +16278,9 @@ subroutine pot_energy
       if( .not. use_PBC ) then
         if(nwat > 0) then
           call restrain_solvent
+          if (use_gcmc) then
+            if (gcmc_mode == GCMC_MODE_CLOSED) call gcmc_wall
+          end if
           if (wpol_restr) call watpol
         end if
       end if
@@ -18008,6 +18188,9 @@ subroutine watpol
       do is = nwpolr_shell, 2, -1
         if(rc <= wshell(is)%rout) exit
       end do
+      if (wshell(is)%n_insh >= n_max_insh) then
+        call die('too many waters in a polarisation restraint shell')
+      end if
       wshell(is)%n_insh = wshell(is)%n_insh + 1
       list_sh(wshell(is)%n_insh,is) = iw
     end if
@@ -18034,7 +18217,8 @@ subroutine watpol
   end do
 
   ! calculate energy and force
-  if ( istep .ne. 0 .and. mod(istep,itdis_update) .eq. 0) then
+  ! (not during a GCMC trial evaluation, which must leave the averages alone)
+  if ( istep .ne. 0 .and. mod(istep,itdis_update) .eq. 0 .and. .not. gcmc_trial) then
     call centered_heading('Water polarization restraint data', '-')
     write(*,'(a)') 'shell    <n>    <theta>    theta_0 theta_corr'
     do is = 1, nwpolr_shell
@@ -18121,8 +18305,10 @@ subroutine watpol
       d(i3+9) = d(i3+9) + f0 * ( f1(9) )
     end do
 
-    wshell(is)%avtheta = wshell(is)%avtheta + avtdum/real(wshell(is)%n_insh)
-    wshell(is)%avn_insh = wshell(is)%avn_insh + wshell(is)%n_insh
+    if (.not. gcmc_trial) then
+      wshell(is)%avtheta = wshell(is)%avtheta + avtdum/real(wshell(is)%n_insh)
+      wshell(is)%avn_insh = wshell(is)%avn_insh + wshell(is)%n_insh
+    end if
   end do
 end subroutine watpol
 
@@ -18282,6 +18468,8 @@ subroutine write_out
 46 format(16X, 3A10)
 47 format(A,T17, 2i10, f10.3)
 
+  if (use_gcmc .and. istep >= nsteps) call gcmc_summary
+
   ! NEQ: report the accumulated work (not present on equilibrium runs)
   if (.not. equilibrium_simulation) then
     write(*,'(A,I0,A,E24.16,A,E24.16,E24.16)') 'At step ', istep, &
@@ -18297,6 +18485,7 @@ subroutine write_trj
   if(.not. trj_write(x)) then
     call die('failure to write to trajectory file')
   end if
+  if (use_gcmc) call gcmc_write_states
 
 end subroutine write_trj
 
@@ -18315,6 +18504,8 @@ subroutine write_xfin
   if(wpol_restr .and. allocated(wshell)) then
     write (3) nwpolr_shell, wshell(:)%theta_corr
   end if
+  !save the GCMC water states; kept last so that older records read as before
+  if (use_gcmc) call gcmc_write_restart(3)
 
   if( use_PBC )then
     write(3) boxlength(:)
@@ -18946,6 +19137,869 @@ integer function get_atom_from_resnum_atnum(aid)
 
 120 format('>>>>> ERROR: There is no atom number ',i4,' in residue ',i4,'.')
 end function get_atom_from_resnum_atnum
+
+
+!-------------------------------------------------------------------------------
+!  Grand canonical Monte Carlo (GCMC) of water in a spherical region
+!
+!  Insertion and deletion moves follow the Adams formulation. With N eligible
+!  waters in the region, a trial that changes the potential energy by dU is
+!  accepted with probability
+!
+!     insertion:  min[1, exp(B)/(N+1) * exp(-dU/kT)]
+!     deletion :  min[1, N*exp(-B)    * exp(-dU/kT)]
+!
+!  B = mu_ex/kT + ln(V*rho) puts the region in equilibrium with bulk water of
+!  excess chemical potential mu_ex and number density rho (V = region volume).
+!  The simulation volume is fixed, so mu_ex and rho must describe the bulk
+!  water that this spherical boundary model produces, not a periodic box.
+!
+!  Waters are never created or destroyed. The topology carries a pool of ghost
+!  waters; a ghost has excl = .true. on its three atoms, sits at rest on its
+!  topology coordinates (where the fix restraint exerts no force) and is left
+!  out of SETTLE and of the temperature. Insertion switches a ghost on at a
+!  random place in the region, deletion switches a water of the region off.
+!
+!  Two region modes:
+!     open   - waters diffuse through the boundary; any water in the region can
+!              be deleted. Only meaningful at the bulk-equilibrium B.
+!     closed - waters owned by the region are walled in and all other waters
+!              are walled out, so B can be scanned (titration).
+!
+!  Limits: spherical boundary, rigid three-site water under SETTLE, serial
+!  execution, no topology-coordinate or atom restraints on solvent atoms.
+!-------------------------------------------------------------------------------
+
+real(8) function gcmc_rand()
+!!-------------------------------------------------------------------------------
+!!  Uniform random number in (0,1) from the GCMC stream. L'Ecuyer's combined
+!!  generator (Commun. ACM 31, 742 (1988)) in 32-bit integer arithmetic. The
+!!  stream is separate from randm, which honours its seed on the first call
+!!  only and is shared with the velocity generation.
+!!-------------------------------------------------------------------------------
+  integer :: k, z
+
+  k = gcmc_rng_s1/53668
+  gcmc_rng_s1 = 40014*(gcmc_rng_s1 - k*53668) - k*12211
+  if (gcmc_rng_s1 < 0) gcmc_rng_s1 = gcmc_rng_s1 + 2147483563
+  k = gcmc_rng_s2/52774
+  gcmc_rng_s2 = 40692*(gcmc_rng_s2 - k*52774) - k*3791
+  if (gcmc_rng_s2 < 0) gcmc_rng_s2 = gcmc_rng_s2 + 2147483399
+  z = gcmc_rng_s1 - gcmc_rng_s2
+  if (z < 1) z = z + 2147483562
+  gcmc_rand = dble(z)*4.656613057391769d-10
+end function gcmc_rand
+
+
+real(8) function gcmc_gauss()
+!!  Standard normal deviate (Box-Muller) from the GCMC stream.
+  real(8) :: u1, u2
+
+  u1 = gcmc_rand()
+  u2 = gcmc_rand()
+  gcmc_gauss = sqrt(-2.0d0*log(u1))*cos(2.0d0*pi*u2)
+end function gcmc_gauss
+
+
+subroutine gcmc_seed_stream(seed)
+!!  Start the GCMC random stream from an integer seed.
+  integer, intent(in) :: seed
+  integer :: i
+  real(8) :: discard
+
+  gcmc_rng_s1 = abs(mod(seed, 2147483562)) + 1
+  gcmc_rng_s2 = 362436069
+  do i = 1, 20
+    discard = gcmc_rand()
+  end do
+end subroutine gcmc_seed_stream
+
+
+logical function gcmc_in_region(iw)
+!!  True when the oxygen of water iw lies inside the GCMC region.
+  integer, intent(in) :: iw
+  integer :: i3
+  real(8) :: dr(3)
+
+  i3 = 3*(nat_solute + 3*iw - 2) - 3
+  dr(:) = x(i3+1:i3+3) - gcmc_center(:)
+  gcmc_in_region = dot_product(dr, dr) < gcmc_radius*gcmc_radius
+end function gcmc_in_region
+
+
+subroutine gcmc_set_water(iw, on)
+!!  Switch all interactions of water iw on or off through its exclusion flags.
+  integer, intent(in) :: iw
+  logical, intent(in) :: on
+  integer :: ia
+
+  ia = nat_solute + 3*iw - 2
+  excl(ia:ia+2) = .not. on
+end subroutine gcmc_set_water
+
+
+subroutine gcmc_park(iw)
+!!  Put water iw at rest on its topology coordinates. The fix restraint on
+!!  excluded atoms is then exactly zero, so a ghost never moves.
+  integer, intent(in) :: iw
+  integer :: i3
+
+  i3 = 3*(nat_solute + 3*iw - 2) - 3
+  x(i3+1:i3+9) = xtop(i3+1:i3+9)
+  v(i3+1:i3+9) = 0.0d0
+end subroutine gcmc_park
+
+
+subroutine gcmc_region_list(list, n)
+!!  Waters that a deletion may pick: in the region and, in closed mode, owned
+!!  by it.
+  integer, intent(out) :: list(:)
+  integer, intent(out) :: n
+  integer :: iw
+
+  n = 0
+  do iw = 1, nwat
+    select case (gcmc_state(iw))
+    case (GCMC_ACTIVE)
+      continue
+    case (GCMC_BULK)
+      if (gcmc_mode == GCMC_MODE_CLOSED) cycle
+    case default
+      cycle
+    end select
+    if (gcmc_in_region(iw)) then
+      n = n + 1
+      list(n) = iw
+    end if
+  end do
+end subroutine gcmc_region_list
+
+
+subroutine gcmc_refresh
+!!-------------------------------------------------------------------------------
+!!  Bring the SETTLE list and the temperature degrees of freedom in line with
+!!  the current water states. A rigid water has 9 - 3 = 6 degrees of freedom;
+!!  a ghost is at rest and must not be counted in any temperature.
+!!-------------------------------------------------------------------------------
+  integer :: iw, n_on
+  integer, allocatable :: oxygens(:)
+
+  gcmc_n_ghost = count(gcmc_state(1:nwat) == GCMC_GHOST)
+
+  allocate(oxygens(nwat), stat=alloc_status)
+  call check_alloc('GCMC SETTLE list')
+  n_on = 0
+  do iw = 1, nwat
+    if (gcmc_state(iw) == GCMC_GHOST) cycle
+    n_on = n_on + 1
+    oxygens(n_on) = nat_solute + 3*iw - 2
+  end do
+  call settle_set_waters(oxygens(1:n_on))
+  deallocate(oxygens)
+
+  Ndegf = gcmc_Ndegf0 - 6*gcmc_n_ghost
+  Ndegfree = gcmc_Ndegfree0 - 6*gcmc_n_ghost
+  Ndegf_solvent = gcmc_Ndegf_solvent0 - 6*gcmc_n_ghost
+  Ndegfree_solvent = gcmc_Ndegfree_solvent0 - 6*gcmc_n_ghost
+  Ndegf_solute = Ndegf - Ndegf_solvent
+  Ndegfree_solute = Ndegfree - Ndegfree_solvent
+end subroutine gcmc_refresh
+
+
+subroutine gcmc_read_restart
+!!-------------------------------------------------------------------------------
+!!  Look for the water-state record in the restart file. Called while the
+!!  restart file is still open, also when GCMC is off: a restart file that
+!!  holds ghost waters must never be continued without a [gcmc] section,
+!!  because the ghosts would be switched on where they are parked.
+!!-------------------------------------------------------------------------------
+  integer :: ios, magic, n, mode_in, s1, s2
+  integer, allocatable :: states(:)
+
+  gcmc_restart_states = .false.
+  gcmc_restart_rng = .false.
+  if (.not. restart) return
+  if (use_PBC) return   ! box restarts carry other records and never hold ghosts
+
+  rewind(2)
+  read(2, iostat=ios)   ! coordinates
+  if (ios /= 0) return
+  read(2, iostat=ios)   ! velocities
+  if (ios /= 0) return
+
+  do
+    read(2, iostat=ios) magic
+    if (ios /= 0) exit
+    if (magic /= GCMC_RESTART_MAGIC) cycle
+
+    backspace(2)
+    read(2, iostat=ios) magic, n
+    if (ios /= 0) call die('error reading the GCMC record of the restart file')
+    if (n /= nwat) then
+      call die('the GCMC record of the restart file does not match the number of waters in the topology')
+    end if
+    allocate(states(n), stat=alloc_status)
+    call check_alloc('GCMC restart states')
+    backspace(2)
+    read(2, iostat=ios) magic, n, mode_in, s1, s2, states
+    if (ios /= 0) call die('error reading the GCMC record of the restart file')
+    if (any(states < GCMC_GHOST) .or. any(states > GCMC_FIXED)) then
+      call die('the GCMC record of the restart file holds invalid water states')
+    end if
+
+    if (.not. use_gcmc) then
+      if (any(states == GCMC_GHOST)) then
+        call die('the restart file holds GCMC ghost waters; add a [gcmc] section (moves 0 keeps the water count fixed)')
+      end if
+    else
+      allocate(gcmc_state(nwat), stat=alloc_status)
+      call check_alloc('GCMC water states')
+      gcmc_state(:) = states(:)
+      ! Waters owned by a closed region become ordinary solvent in open mode.
+      ! Going from open to closed, ownership is assigned by position in gcmc_init.
+      if (gcmc_mode == GCMC_MODE_OPEN) then
+        where (gcmc_state == GCMC_ACTIVE) gcmc_state = GCMC_BULK
+      end if
+      gcmc_restart_states = .true.
+      gcmc_restart_closed = (mode_in == GCMC_MODE_CLOSED)
+      if (s1 >= 1 .and. s1 <= 2147483562 .and. s2 >= 1 .and. s2 <= 2147483398) then
+        gcmc_rng_s1 = s1
+        gcmc_rng_s2 = s2
+        gcmc_restart_rng = .true.
+      end if
+      write(*,'(a)') 'Loaded GCMC water states from the restart file.'
+    end if
+    deallocate(states)
+    exit
+  end do
+end subroutine gcmc_read_restart
+
+
+subroutine gcmc_write_restart(u)
+!!  Append the water states and the random stream to the restart file.
+  integer, intent(in) :: u
+
+  if (.not. allocated(gcmc_state)) return
+  write(u) GCMC_RESTART_MAGIC, nwat, gcmc_mode, gcmc_rng_s1, gcmc_rng_s2, gcmc_state(1:nwat)
+end subroutine gcmc_write_restart
+
+
+subroutine gcmc_init
+!!-------------------------------------------------------------------------------
+!!  Check that the run can use GCMC, set up the region, the Adams parameter and
+!!  the water states, switch the ghost pool off and open the output files.
+!!  Called after the constraints, the trajectory mask and the initial
+!!  velocities have been set up.
+!!-------------------------------------------------------------------------------
+  integer :: iw, jw, ia, ir, i3, j3, n_fixed, n_real, n_owned
+  real(8) :: dist, dr(3)
+  integer, allocatable :: reg(:)
+
+  call centered_heading('Grand canonical Monte Carlo', '-')
+
+  ! --- what this version does not support
+  if (numnodes > 1) call die('GCMC must run serially; use qdyn, not mpirun qdynp')
+  if (use_PBC) call die('GCMC is only available with the spherical boundary')
+  if (nwat == 0) call die('GCMC needs solvent in the topology')
+  if (solvent_type /= SOLVENT_SPC .and. solvent_type /= SOLVENT_3ATOM) then
+    call die('GCMC needs a three-site water model')
+  end if
+  if (.not. settle_is_active()) call die('GCMC needs rigid water under SETTLE')
+
+  ! Restraints on solvent atoms would act on ghosts, and those to topology
+  ! coordinates would pull an inserted water back to where it was parked.
+  do ir = 1, nrstr_seq
+    if (rstseq(ir)%j > nat_solute) call die('GCMC cannot be combined with sequence restraints on solvent atoms')
+  end do
+  do ir = 1, nrstr_pos
+    if (rstpos(ir)%i > nat_solute) call die('GCMC cannot be combined with atom restraints on solvent atoms')
+  end do
+  do ir = 1, nrstr_dist
+    if (rstdis(ir)%i > nat_solute .or. rstdis(ir)%j > nat_solute) then
+      call die('GCMC cannot be combined with distance restraints on solvent atoms')
+    end if
+  end do
+  do ir = 1, nrstr_angl
+    if (rstang(ir)%i > nat_solute .or. rstang(ir)%j > nat_solute .or. rstang(ir)%k > nat_solute) then
+      call die('GCMC cannot be combined with angle restraints on solvent atoms')
+    end if
+  end do
+  do ir = 1, nrstr_wall
+    if (rstwal(ir)%j > nat_solute) call die('GCMC cannot be combined with wall restraints on solvent atoms')
+  end do
+
+  ! --- region
+  if (.not. gcmc_center_set) gcmc_center(:) = xwcent(:)
+  dist = sqrt(dot_product(gcmc_center - xwcent, gcmc_center - xwcent))
+  if (dist + gcmc_radius > rwat) call die('the GCMC region must lie inside the water sphere')
+  if (wpol_restr .and. dist + gcmc_radius > rwat - wpolr_layer) then
+    write(*,'(a)') '>>> WARNING: the GCMC region reaches into the polarisation-restrained surface shells.'
+  end if
+  gcmc_volume = 4.0d0*pi*gcmc_radius**3/3.0d0
+
+  ! --- Adams parameter
+  if (.not. gcmc_has_adams) then
+    gcmc_B = gcmc_mu_ex/(boltz*Temp0) + log(gcmc_volume*gcmc_rho)
+  end if
+  gcmc_B = gcmc_B + gcmc_shift
+
+  call settle_get_geometry(gcmc_d_oh, gcmc_d_hh)
+
+  ! degree-of-freedom counters with every pool water still counted as free
+  gcmc_Ndegf0 = Ndegf
+  gcmc_Ndegfree0 = Ndegfree
+  gcmc_Ndegf_solvent0 = Ndegf_solvent
+  gcmc_Ndegfree_solvent0 = Ndegfree_solvent
+
+  ! --- water states
+  if (.not. gcmc_restart_states) then
+    allocate(gcmc_state(nwat), stat=alloc_status)
+    call check_alloc('GCMC water states')
+    do iw = 1, nwat
+      ia = nat_solute + 3*iw - 2
+      if (excl(ia)) then
+        gcmc_state(iw) = GCMC_FIXED
+      else
+        gcmc_state(iw) = GCMC_BULK
+      end if
+    end do
+    if (gcmc_pool > nwat) call die('GCMC: pool is larger than the number of waters in the topology')
+    if (restart .and. gcmc_pool > 0) then
+      write(*,'(a,i0,a)') '>>> WARNING: the restart file has no GCMC record; the last ', gcmc_pool, &
+        ' waters of the topology are switched off as the ghost pool.'
+    end if
+    do iw = nwat - gcmc_pool + 1, nwat
+      if (gcmc_state(iw) == GCMC_FIXED) call die('GCMC: a pool water is excluded by the topology')
+      gcmc_state(iw) = GCMC_GHOST
+    end do
+  else
+    do iw = 1, nwat
+      ia = nat_solute + 3*iw - 2
+      if (excl(ia) .neqv. (gcmc_state(iw) == GCMC_FIXED)) then
+        call die('the GCMC record of the restart file does not match the excluded waters of the topology')
+      end if
+    end do
+    if (gcmc_pool > 0) write(*,'(a)') 'The pool key is ignored: water states come from the restart file.'
+  end if
+
+  ! random stream: an explicit seed wins, else continue the stream of the restart file
+  if (gcmc_seed_set .or. .not. gcmc_restart_rng) then
+    call gcmc_seed_stream(gcmc_seed)
+  else
+    write(*,'(a)') 'The GCMC random stream continues from the restart file.'
+  end if
+
+  ! switch the ghosts off before looking at who is in the region
+  do iw = 1, nwat
+    if (gcmc_state(iw) == GCMC_GHOST) then
+      call gcmc_set_water(iw, .false.)
+      call gcmc_park(iw)
+    end if
+  end do
+
+  ! Closed mode: the region owns the waters that are inside it now, unless the
+  ! restart file already comes from a closed-mode run.
+  if (gcmc_mode == GCMC_MODE_CLOSED) then
+    if (gcmc_restart_states .and. gcmc_restart_closed) then
+      if (gcmc_empty_start) write(*,'(a)') &
+        'The empty_start key is ignored: region ownership comes from the restart file.'
+    else
+      do iw = 1, nwat
+        if (gcmc_state(iw) /= GCMC_BULK) cycle
+        if (.not. gcmc_in_region(iw)) cycle
+        if (gcmc_empty_start) then
+          gcmc_state(iw) = GCMC_GHOST
+          call gcmc_set_water(iw, .false.)
+          call gcmc_park(iw)
+        else
+          gcmc_state(iw) = GCMC_ACTIVE
+        end if
+      end do
+    end if
+  else if (gcmc_empty_start) then
+    write(*,'(a)') '>>> WARNING: empty_start only applies to mode closed and is ignored.'
+  end if
+
+  ! The ghosts that qprep appends all sit on one water. If the pool key is
+  ! smaller than the pool of the topology, some of them would be switched on
+  ! in that very place; stop before that gives infinite energies.
+  if (.not. gcmc_restart_states) then
+    do iw = 1, nwat - 1
+      if (gcmc_state(iw) /= GCMC_ACTIVE .and. gcmc_state(iw) /= GCMC_BULK) cycle
+      i3 = 3*(nat_solute + 3*iw - 2) - 3
+      do jw = iw + 1, nwat
+        if (gcmc_state(jw) /= GCMC_ACTIVE .and. gcmc_state(jw) /= GCMC_BULK) cycle
+        j3 = 3*(nat_solute + 3*jw - 2) - 3
+        dr(:) = x(i3+1:i3+3) - x(j3+1:j3+3)
+        if (dot_product(dr, dr) < 1.0d-4) then
+          call die('GCMC: two interacting waters share their coordinates; ' // &
+            'is pool smaller than the ghost pool of the topology (qprep gcmcpool)?')
+        end if
+      end do
+    end do
+  end if
+
+  call gcmc_refresh
+
+  allocate(reg(nwat), stat=alloc_status)
+  call check_alloc('GCMC region list')
+  call gcmc_region_list(reg, gcmc_n_region)
+  deallocate(reg)
+
+  n_fixed = count(gcmc_state == GCMC_FIXED)
+  n_owned = count(gcmc_state == GCMC_ACTIVE)
+  n_real = nwat - n_fixed - gcmc_n_ghost
+
+  if (gcmc_mode == GCMC_MODE_OPEN) then
+    write(*,10) 'open'
+  else
+    write(*,10) 'closed'
+    write(*,20) 'Wall force constant', gcmc_fk_wall
+  end if
+  write(*,30) gcmc_center
+  write(*,20) 'Region radius', gcmc_radius
+  write(*,20) 'Region volume', gcmc_volume
+  if (.not. gcmc_has_adams) then
+    write(*,20) 'Excess chemical potential', gcmc_mu_ex
+    write(*,40) 'Bulk number density', gcmc_rho
+  end if
+  if (gcmc_shift /= 0.0d0) write(*,20) 'Shift of B', gcmc_shift
+  write(*,20) 'Adams parameter B', gcmc_B
+  write(*,50) 'Steps between batches', gcmc_interval
+  write(*,50) 'Trial moves per batch', gcmc_moves
+  if (gcmc_overlap > 0.0d0) write(*,20) 'Overlap pre-screen distance', gcmc_overlap
+  write(*,50) 'Interacting waters', n_real
+  write(*,50) 'Ghost waters in the pool', gcmc_n_ghost
+  if (gcmc_mode == GCMC_MODE_CLOSED) write(*,50) 'Waters owned by the region', n_owned
+  write(*,50) 'Eligible waters in the region', gcmc_n_region
+  if (gcmc_n_ghost == 0 .and. gcmc_moves > 0) then
+    write(*,'(a)') '>>> WARNING: the ghost pool is empty; the first insertion attempt will stop the run.'
+  end if
+10 format('Region mode',t41,'= ',a12)
+20 format(a,t41,'= ',f12.4)
+30 format('Region centre',t41,'= ',3f10.3)
+40 format(a,t41,'= ',f12.6)
+50 format(a,t41,'= ',i12)
+
+  ! --- output files
+  gcmc_unit = freefile()
+  open(unit=gcmc_unit, file=gcmc_file, status='replace', form='formatted', action='write', err=900)
+  write(gcmc_unit,'(a)') '# GCMC of water: one line per batch of moves, state after the batch'
+  if (gcmc_mode == GCMC_MODE_OPEN) then
+    write(gcmc_unit,'(a)') '# mode open'
+  else
+    write(gcmc_unit,'(a)') '# mode closed'
+  end if
+  write(gcmc_unit,'(a,f12.5,a,f12.5,a,f12.4,a,f10.3)') '# B ', gcmc_B, '  radius ', gcmc_radius, &
+    '  volume ', gcmc_volume, '  temperature ', Temp0
+  write(gcmc_unit,'(a)') '# n_region: eligible waters in the region; n_on: interacting waters; ' // &
+    'n_owned: waters owned by a closed region'
+  write(gcmc_unit,'(a)') '# attempts and acceptances are cumulative; potential in kcal/mol'
+  write(gcmc_unit,'(a)') '#     step  n_region      n_on   n_owned   ins_try   ins_acc' // &
+    '   del_try   del_acc       potential'
+  flush(gcmc_unit)
+
+  if (len_trim(gcmc_states_file) > 0) then
+    gcmc_states_unit = freefile()
+    open(unit=gcmc_states_unit, file=gcmc_states_file, status='replace', form='formatted', &
+      action='write', err=910)
+    write(gcmc_states_unit,'(a)') '# water states per trajectory frame: 0 ghost, 1 owned by the ' // &
+      'region, 2 bulk, 3 excluded by the topology'
+    write(gcmc_states_unit,'(a,i0)') '# waters ', nwat
+    flush(gcmc_states_unit)
+  end if
+  return
+
+900 call die('error opening the GCMC log file')
+910 call die('error opening the GCMC states file')
+end subroutine gcmc_init
+
+
+subroutine gcmc_write_log
+!!  One line of the GCMC log for the current step.
+  integer :: n_on, n_owned
+
+  if (gcmc_unit < 0) return
+  n_owned = count(gcmc_state == GCMC_ACTIVE)
+  n_on = count(gcmc_state == GCMC_ACTIVE .or. gcmc_state == GCMC_BULK)
+  write(gcmc_unit,'(i10,7i10,f16.4)') istep, gcmc_n_region, n_on, n_owned, &
+    gcmc_ins_try, gcmc_ins_acc, gcmc_del_try, gcmc_del_acc, E%potential
+  flush(gcmc_unit)
+end subroutine gcmc_write_log
+
+
+subroutine gcmc_write_states
+!!  Water states that belong to the trajectory frame just written.
+  if (gcmc_states_unit < 0) return
+  write(gcmc_states_unit,'(i10,1x,*(i1))') istep, gcmc_state(1:nwat)
+  flush(gcmc_states_unit)
+end subroutine gcmc_write_states
+
+
+subroutine gcmc_summary
+!!  Totals of the GCMC moves, printed with the final energy summary.
+  write(*,*)
+  write(*,'(a)') '=============================== GCMC SUMMARY ================================='
+  write(*,10) 'total', 'accepted', 'ratio'
+  write(*,20) 'Insertions', gcmc_ins_try, gcmc_ins_acc, dble(gcmc_ins_acc)/dble(max(gcmc_ins_try, 1))
+  write(*,20) 'Deletions', gcmc_del_try, gcmc_del_acc, dble(gcmc_del_acc)/dble(max(gcmc_del_try, 1))
+  write(*,30) 'Batches of moves', gcmc_batches
+  write(*,30) 'Eligible waters in the region', gcmc_n_region
+  write(*,30) 'Ghost waters left in the pool', gcmc_n_ghost
+  write(*,'(80a)') '==============================================================================='
+10 format(16x, 3a10)
+20 format(a,t17, 2i10, f10.4)
+30 format(a,t41,'= ',i12)
+end subroutine gcmc_summary
+
+
+subroutine gcmc_energy(U, rebuild)
+!!-------------------------------------------------------------------------------
+!!  Potential energy of the current coordinates and water states. With rebuild
+!!  the pair lists and LRF fields are built first. gcmc_trial keeps the
+!!  evaluation free of side effects (the running averages of the polarisation
+!!  restraint).
+!!-------------------------------------------------------------------------------
+  real(8), intent(out) :: U
+  logical, intent(in) :: rebuild
+
+  if (rebuild) then
+    nbqw_pair = 0   ! the Q-atom/water list is otherwise built only once
+    call make_pair_lists
+  end if
+  gcmc_trial = .true.
+  call pot_energy
+  gcmc_trial = .false.
+  U = E%potential
+end subroutine gcmc_energy
+
+
+subroutine gcmc_random_point(pos)
+!!  Point drawn uniformly inside the GCMC region.
+  real(8), intent(out) :: pos(3)
+  real(8) :: u(3)
+
+  do
+    u(1) = 2.0d0*gcmc_rand() - 1.0d0
+    u(2) = 2.0d0*gcmc_rand() - 1.0d0
+    u(3) = 2.0d0*gcmc_rand() - 1.0d0
+    if (dot_product(u, u) < 1.0d0) exit
+  end do
+  pos(:) = gcmc_center(:) + gcmc_radius*u(:)
+end subroutine gcmc_random_point
+
+
+logical function gcmc_overlaps(pos)
+!!-------------------------------------------------------------------------------
+!!  Optional pre-screen: true when a heavy, interacting, non-Q atom lies within
+!!  overlap_cutoff of an oxygen position. Insertions to such a position and
+!!  deletions from it are both rejected without an energy call, which keeps
+!!  the moves reversible. Q-atoms are left out because they can be decoupled.
+!!-------------------------------------------------------------------------------
+  real(8), intent(in) :: pos(3)
+  integer :: i, i3
+  real(8) :: cut2, dr(3)
+
+  gcmc_overlaps = .false.
+  cut2 = gcmc_overlap*gcmc_overlap
+  do i = 1, natom
+    if (.not. heavy(i)) cycle
+    if (excl(i)) cycle
+    if (iqatom(i) /= 0) cycle
+    i3 = 3*i - 3
+    dr(:) = x(i3+1:i3+3) - pos(:)
+    if (dot_product(dr, dr) < cut2) then
+      gcmc_overlaps = .true.
+      return
+    end if
+  end do
+end function gcmc_overlaps
+
+
+subroutine gcmc_place_water(iw, pos)
+!!-------------------------------------------------------------------------------
+!!  Put water iw with its oxygen on pos, in the rigid SETTLE geometry and with
+!!  a uniformly random orientation (random unit quaternion). Velocities are set
+!!  to zero; they are drawn when the insertion is accepted.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: iw
+  real(8), intent(in) :: pos(3)
+  integer :: i3
+  real(8) :: q(4), qn, rot(3,3), hx, hy, h1(3), h2(3)
+
+  do
+    q(1) = gcmc_gauss()
+    q(2) = gcmc_gauss()
+    q(3) = gcmc_gauss()
+    q(4) = gcmc_gauss()
+    qn = sqrt(dot_product(q, q))
+    if (qn > 1.0d-8) exit
+  end do
+  q(:) = q(:)/qn
+
+  rot(1,1) = 1.0d0 - 2.0d0*(q(3)*q(3) + q(4)*q(4))
+  rot(1,2) = 2.0d0*(q(2)*q(3) - q(1)*q(4))
+  rot(1,3) = 2.0d0*(q(2)*q(4) + q(1)*q(3))
+  rot(2,1) = 2.0d0*(q(2)*q(3) + q(1)*q(4))
+  rot(2,2) = 1.0d0 - 2.0d0*(q(2)*q(2) + q(4)*q(4))
+  rot(2,3) = 2.0d0*(q(3)*q(4) - q(1)*q(2))
+  rot(3,1) = 2.0d0*(q(2)*q(4) - q(1)*q(3))
+  rot(3,2) = 2.0d0*(q(3)*q(4) + q(1)*q(2))
+  rot(3,3) = 1.0d0 - 2.0d0*(q(2)*q(2) + q(3)*q(3))
+
+  ! body frame: O at the origin, the hydrogens in the xy plane
+  hx = 0.5d0*gcmc_d_hh
+  hy = sqrt(gcmc_d_oh*gcmc_d_oh - hx*hx)
+  h1(:) = rot(:,1)*hx + rot(:,2)*hy
+  h2(:) = -rot(:,1)*hx + rot(:,2)*hy
+
+  i3 = 3*(nat_solute + 3*iw - 2) - 3
+  x(i3+1:i3+3) = pos(:)
+  x(i3+4:i3+6) = pos(:) + h1(:)
+  x(i3+7:i3+9) = pos(:) + h2(:)
+  v(i3+1:i3+9) = 0.0d0
+end subroutine gcmc_place_water
+
+
+subroutine gcmc_draw_velocities(iw)
+!!-------------------------------------------------------------------------------
+!!  Maxwell-Boltzmann velocities at the bath temperature for the rigid water
+!!  iw: independent atomic velocities, then the three components along the
+!!  constrained distances are removed (mass-weighted projection, as in the
+!!  velocity stage of RATTLE). This thermalises the six rigid-body degrees of
+!!  freedom.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: iw
+  integer :: ia, i3, k, b, c, ib(3), jb(3)
+  real(8) :: m(3), r(3,3), vel(3,3), rb(3,3), a(3,3), rhs(3), lam(3), det, sd, kT
+  real(8) :: sgn(3,3)   ! sgn(bond, atom): +1 first atom, -1 second atom, 0 otherwise
+
+  ia = nat_solute + 3*iw - 2
+  i3 = 3*ia - 3
+  kT = boltz*Temp0
+  do k = 1, 3
+    m(k) = iaclib(iac(ia+k-1))%mass
+    r(:,k) = x(i3+3*k-2:i3+3*k)
+    sd = sqrt(kT/m(k))
+    vel(1,k) = sd*gcmc_gauss()
+    vel(2,k) = sd*gcmc_gauss()
+    vel(3,k) = sd*gcmc_gauss()
+  end do
+
+  ib = (/ 1, 1, 2 /)   ! O-H1, O-H2, H1-H2
+  jb = (/ 2, 3, 3 /)
+  sgn(:,:) = 0.0d0
+  do b = 1, 3
+    rb(:,b) = r(:,ib(b)) - r(:,jb(b))
+    sgn(b,ib(b)) = 1.0d0
+    sgn(b,jb(b)) = -1.0d0
+    rhs(b) = dot_product(rb(:,b), vel(:,ib(b)) - vel(:,jb(b)))
+  end do
+  do b = 1, 3
+    do c = 1, 3
+      a(b,c) = 0.0d0
+      do k = 1, 3
+        a(b,c) = a(b,c) + sgn(b,k)*sgn(c,k)/m(k)
+      end do
+      a(b,c) = a(b,c)*dot_product(rb(:,b), rb(:,c))
+    end do
+  end do
+
+  ! solve a*lam = rhs (Cramer's rule; a is symmetric positive definite)
+  det = a(1,1)*(a(2,2)*a(3,3) - a(2,3)*a(3,2)) - a(1,2)*(a(2,1)*a(3,3) - a(2,3)*a(3,1)) &
+      + a(1,3)*(a(2,1)*a(3,2) - a(2,2)*a(3,1))
+  lam(1) = (rhs(1)*(a(2,2)*a(3,3) - a(2,3)*a(3,2)) - a(1,2)*(rhs(2)*a(3,3) - a(2,3)*rhs(3)) &
+          + a(1,3)*(rhs(2)*a(3,2) - a(2,2)*rhs(3)))/det
+  lam(2) = (a(1,1)*(rhs(2)*a(3,3) - a(2,3)*rhs(3)) - rhs(1)*(a(2,1)*a(3,3) - a(2,3)*a(3,1)) &
+          + a(1,3)*(a(2,1)*rhs(3) - rhs(2)*a(3,1)))/det
+  lam(3) = (a(1,1)*(a(2,2)*rhs(3) - rhs(2)*a(3,2)) - a(1,2)*(a(2,1)*rhs(3) - rhs(2)*a(3,1)) &
+          + rhs(1)*(a(2,1)*a(3,2) - a(2,2)*a(3,1)))/det
+
+  do k = 1, 3
+    do c = 1, 3
+      vel(:,k) = vel(:,k) - lam(c)*sgn(c,k)*rb(:,c)/m(k)
+    end do
+    v(i3+3*k-2:i3+3*k) = vel(:,k)
+  end do
+end subroutine gcmc_draw_velocities
+
+
+subroutine gcmc_wall
+!!-------------------------------------------------------------------------------
+!!  Closed-mode wall: a half-harmonic radial restraint on the oxygen keeps the
+!!  waters owned by the region inside it and all other waters outside. Waters
+!!  that are switched off (ghosts, and a water under a trial deletion) feel
+!!  nothing. The energy is added to the solvent radial restraint.
+!!-------------------------------------------------------------------------------
+  integer :: iw, ia, i3
+  real(8) :: dr(3), r, db, dv
+
+  gcmc_wall_energy = 0.0d0
+  do iw = 1, nwat
+    if (gcmc_state(iw) /= GCMC_ACTIVE .and. gcmc_state(iw) /= GCMC_BULK) cycle
+    ia = nat_solute + 3*iw - 2
+    if (excl(ia)) cycle
+    i3 = 3*ia - 3
+    dr(:) = x(i3+1:i3+3) - gcmc_center(:)
+    r = sqrt(dot_product(dr, dr))
+    if (gcmc_state(iw) == GCMC_ACTIVE) then
+      db = r - gcmc_radius
+      if (db <= 0.0d0) cycle
+      dv = gcmc_fk_wall*db/r
+    else
+      db = gcmc_radius - r
+      if (db <= 0.0d0) cycle
+      if (r > 0.0d0) then
+        dv = -gcmc_fk_wall*db/r
+      else
+        dv = 0.0d0
+      end if
+    end if
+    gcmc_wall_energy = gcmc_wall_energy + 0.5d0*gcmc_fk_wall*db*db
+    d(i3+1:i3+3) = d(i3+1:i3+3) + dv*dr(:)
+  end do
+  E%restraint%solvent_radial = E%restraint%solvent_radial + gcmc_wall_energy
+end subroutine gcmc_wall
+
+
+subroutine gcmc_batch
+!!-------------------------------------------------------------------------------
+!!  One batch of insertion and deletion trials. Called at a pair-list update
+!!  step, after make_pair_lists and before the force evaluation of the MD step,
+!!  so the lists and LRF fields of the starting state are fresh. Every trial
+!!  rebuilds the lists and evaluates the full potential energy.
+!!-------------------------------------------------------------------------------
+  integer :: imove, iw, k, n_reg, i3, pick, accepted
+  integer, allocatable :: reg(:)
+  real(8) :: U_cur, U_new, lnacc, beta, pos(3), xsave(9), vsave(9)
+  logical :: accept, lists_current
+
+  beta = 1.0d0/(boltz*Temp0)
+  allocate(reg(nwat), stat=alloc_status)
+  call check_alloc('GCMC region list')
+  call gcmc_region_list(reg, n_reg)
+
+  lists_current = .true.
+  accepted = 0
+  U_cur = 0.0d0
+  if (gcmc_moves > 0) call gcmc_energy(U_cur, .false.)
+
+  do imove = 1, gcmc_moves
+    if (gcmc_rand() < 0.5d0) then
+      ! ---------------------------------------------------------- insertion
+      gcmc_ins_try = gcmc_ins_try + 1
+      if (gcmc_n_ghost == 0) then
+        call die('GCMC: the ghost water pool is used up; prepare the topology with a larger pool')
+      end if
+      ! a ghost chosen uniformly at random
+      pick = min(int(gcmc_rand()*gcmc_n_ghost) + 1, gcmc_n_ghost)
+      do iw = 1, nwat
+        if (gcmc_state(iw) /= GCMC_GHOST) cycle
+        pick = pick - 1
+        if (pick == 0) exit
+      end do
+      if (iw > nwat) call die('GCMC: inconsistent ghost water count')
+
+      call gcmc_random_point(pos)
+      if (gcmc_overlap > 0.0d0) then
+        if (gcmc_overlaps(pos)) cycle
+      end if
+
+      call gcmc_place_water(iw, pos)
+      call gcmc_set_water(iw, .true.)
+      call gcmc_energy(U_new, .true.)
+
+      accept = .false.
+      if (ieee_is_finite(U_new)) then
+        lnacc = gcmc_B - beta*(U_new - U_cur) - log(dble(n_reg + 1))
+        if (lnacc >= 0.0d0) then
+          accept = .true.
+        else
+          accept = gcmc_rand() < exp(lnacc)
+        end if
+      end if
+
+      if (accept) then
+        if (gcmc_mode == GCMC_MODE_CLOSED) then
+          gcmc_state(iw) = GCMC_ACTIVE
+        else
+          gcmc_state(iw) = GCMC_BULK
+        end if
+        call gcmc_draw_velocities(iw)
+        n_reg = n_reg + 1
+        reg(n_reg) = iw
+        gcmc_n_ghost = gcmc_n_ghost - 1
+        gcmc_ins_acc = gcmc_ins_acc + 1
+        accepted = accepted + 1
+        U_cur = U_new
+        lists_current = .true.
+      else
+        call gcmc_set_water(iw, .false.)
+        call gcmc_park(iw)
+        lists_current = .false.
+      end if
+
+    else
+      ! ----------------------------------------------------------- deletion
+      gcmc_del_try = gcmc_del_try + 1
+      if (n_reg == 0) cycle
+      k = min(int(gcmc_rand()*n_reg) + 1, n_reg)
+      iw = reg(k)
+      i3 = 3*(nat_solute + 3*iw - 2) - 3
+      xsave(:) = x(i3+1:i3+9)
+      vsave(:) = v(i3+1:i3+9)
+
+      call gcmc_set_water(iw, .false.)
+      if (gcmc_overlap > 0.0d0) then
+        if (gcmc_overlaps(xsave(1:3))) then
+          call gcmc_set_water(iw, .true.)
+          cycle
+        end if
+      end if
+      call gcmc_park(iw)
+      call gcmc_energy(U_new, .true.)
+
+      accept = .false.
+      if (ieee_is_finite(U_new)) then
+        lnacc = log(dble(n_reg)) - gcmc_B - beta*(U_new - U_cur)
+        if (lnacc >= 0.0d0) then
+          accept = .true.
+        else
+          accept = gcmc_rand() < exp(lnacc)
+        end if
+      end if
+
+      if (accept) then
+        gcmc_state(iw) = GCMC_GHOST
+        reg(k) = reg(n_reg)
+        n_reg = n_reg - 1
+        gcmc_n_ghost = gcmc_n_ghost + 1
+        gcmc_del_acc = gcmc_del_acc + 1
+        accepted = accepted + 1
+        U_cur = U_new
+        lists_current = .true.
+      else
+        x(i3+1:i3+9) = xsave(:)
+        v(i3+1:i3+9) = vsave(:)
+        call gcmc_set_water(iw, .true.)
+        lists_current = .false.
+      end if
+    end if
+  end do
+
+  ! leave pair lists that belong to the final state for the MD step
+  if (.not. lists_current) then
+    nbqw_pair = 0
+    call make_pair_lists
+  end if
+  if (accepted > 0) call gcmc_refresh
+
+  gcmc_n_region = n_reg
+  gcmc_batches = gcmc_batches + 1
+  deallocate(reg)
+  if (gcmc_moves > 0) E%potential = U_cur
+  call gcmc_write_log
+end subroutine gcmc_batch
 
 
 end module md
