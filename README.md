@@ -187,6 +187,14 @@ this. The workflows obtain the Q engine paths from
 [`src/QligFEP/settings/settings.py`](src/QligFEP/settings/settings.py), use them
 during preparation, and include them in generated run and submission scripts.
 
+### Grand canonical water sampling (experimental)
+
+The serial `qdyn` engine can insert and delete water molecules in a spherical
+region during a simulation (GCMC/MD) when its input contains a `[gcmc]` section.
+The pool of ghost waters it needs is added to a topology with the `gcmcpool`
+command of `qprep`. See [`src/q6/GCMC.md`](src/q6/GCMC.md) for the input, the
+output, and the current limits. The QligFEP workflows do not set this up yet.
+
 ## ⌨️ Python command-line tools
 
 Installing the QligFEP Python package adds the commands below to the active
