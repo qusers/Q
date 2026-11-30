@@ -163,6 +163,8 @@ subroutine parse_command(command)
           call readnext
     case('solvate', 'so')
           call solvate
+    case('gcmcpool', 'gp')
+          call set_gcmc_pool
     case('writepdb', 'wp')
           call writepdb 
     case('writemol2', 'wm')
@@ -206,6 +208,8 @@ subroutine help
   'clearbond                        clears extra bonds',&
   'clearlib                         unloads all libaries',&
   'cleartop                         clears topology & parameters',&
+  'gcmcpool    [number]             ghost solvent molecules for GCMC in qdyn,',&
+  '                                 appended by maketop (sphere only)',&
   'help                             shows command list',&
   'listseq                          lists the residue sequence',&
   'listres     [residue_number]     lists atoms in residue',&

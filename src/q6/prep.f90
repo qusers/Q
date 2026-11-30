@@ -112,6 +112,13 @@ module prep
   logical                          :: have_solvent_boundary = .false. 
   logical                          :: boundary_set = .false.
 
+! ghost solvent molecules for grand canonical Monte Carlo in qdyn
+!-------------------------------------------------------------------------------
+  integer                          :: gcmc_pool_request = 0 !asked for with gcmcpool
+  integer                          :: gcmc_pool = 0         !appended to the topology
+  integer                          :: gcmc_pool_template = 0 !residue the ghosts copy
+  real(8), parameter               :: gcmc_pool_parking = 1.0d4
+
 !     FF parameter information 
 ! --- Bond parameters 
   integer                          :: nbnd_prm
@@ -2238,6 +2245,10 @@ subroutine maketop
   end if
   topo_ok = .true. !now hope for the best
 
+  !ghost solvent molecules for GCMC go last in the topology
+  call append_gcmc_pool
+  if(.not. topo_ok) return
+
   !deallocate old topology if any
   if(allocated(iac)) deallocate(iac)
   if(allocated(crg)) deallocate(crg)
@@ -2332,6 +2343,7 @@ subroutine maketop
   call make14list
   call makeexlist
   call makehyds   !generate hydrogens
+  call place_gcmc_pool !ghost solvent molecules onto their template
   call set_cgp    !assigns all cgp() within exclusion radius
         
   call set_default_mask
@@ -3784,6 +3796,9 @@ subroutine clearpdb
   nat_pro = 0
   nat_solute = 0
   topo_ok = .false.
+  gcmc_pool_request = 0
+  gcmc_pool = 0
+  gcmc_pool_template = 0
   if(allocated(makeH)) deallocate(makeH)
   if(allocated(heavy)) deallocate(heavy)
   if(allocated(xtop)) deallocate(xtop)
@@ -4265,6 +4280,9 @@ subroutine readtop
   coord_source = 'topology'
   auto_name = filnam !for automatic naming of pdb and mol2 files
   nwat = (nat_pro - nat_solute) / 3
+  gcmc_pool_request = 0
+  gcmc_pool = 0
+  gcmc_pool_template = 0
   !reset makeH - don't need to make any hydrogens
   deallocate(makeH, stat=alloc_status)
   allocate(makeH(nat_pro))
@@ -5719,6 +5737,13 @@ subroutine add_solvent_to_topology(waters_in_sphere, max_waters, make_hydrogens,
   real(8)                          :: dx, dy, dz, r2
   integer                          :: next_wat, next_atom
 
+  if(gcmc_pool > 0) then
+    write(*,'(a)') '>>>>> ERROR: The GCMC ghost pool is already part of the topology and must stay last.'
+    write(*,'(a)') 'Solvate before the first maketop.'
+    keep(1:max_waters) = .false.
+    return
+  end if
+
   if(use_PBC) then
     write(*,111) waters_in_sphere
   else
@@ -5833,6 +5858,119 @@ subroutine add_solvent_to_topology(waters_in_sphere, max_waters, make_hydrogens,
     end do
   end do
 end subroutine add_solvent_to_topology
+
+
+subroutine set_gcmc_pool
+!!-------------------------------------------------------------------------------
+!!  subroutine set_gcmc_pool
+!!  Command gcmcpool: ask for ghost solvent molecules for grand canonical
+!!  Monte Carlo (GCMC) in qdyn.  maketop appends them as the last solvent
+!!  molecules of the topology; qdyn switches them off at the start of a GCMC
+!!  run (key pool in section gcmc) and uses them for insertions.
+!!-------------------------------------------------------------------------------
+  integer                          :: n
+
+  n = get_int_arg('-----> Number of ghost solvent molecules for GCMC: ')
+  if(n < 0) then
+    write(*,'(a)') '>>>>> ERROR: The number of ghost solvent molecules must not be negative.'
+    return
+  end if
+  if(gcmc_pool > 0) then
+    write(*,900) gcmc_pool
+900 format('>>>>> ERROR: ',i6,' ghost solvent molecules are already part of the topology.')
+    return
+  end if
+  gcmc_pool_request = n
+  topo_ok = .false. !maketop has to run (again)
+  write(*,100) n
+100 format('maketop will append ',i6,' ghost solvent molecules for GCMC.')
+end subroutine set_gcmc_pool
+
+
+subroutine append_gcmc_pool
+!!-------------------------------------------------------------------------------
+!!  subroutine append_gcmc_pool
+!!  Append the ghost solvent molecules asked for with gcmcpool.  Each one is a
+!!  copy of the solvent molecule closest to the solvent centre.  Until the
+!!  hydrogens of that molecule exist the copies are kept far away, so that
+!!  they cannot affect the placement of any hydrogen.
+!!-------------------------------------------------------------------------------
+  integer                          :: ires, irc, nat_mol, first, im, ia
+  real(8)                          :: r2, r2min
+
+  if(gcmc_pool_request <= 0 .or. gcmc_pool > 0) return
+
+  if(use_PBC) then
+    write(*,'(a)') '>>>>> ERROR: The GCMC ghost pool needs a spherical boundary.'
+    topo_ok = .false.
+    return
+  end if
+  if(nres <= nres_solute) then
+    write(*,'(a)') '>>>>> ERROR: The GCMC ghost pool needs solvent; solvate first.'
+    topo_ok = .false.
+    return
+  end if
+
+  gcmc_pool_template = 0
+  r2min = huge(r2min)
+  do ires = nres_solute + 1, nres
+    first = res(ires)%start
+    r2 = dot_product(xtop(3*first-2:3*first) - xwcent(:), &
+      xtop(3*first-2:3*first) - xwcent(:))
+    if(r2 < r2min) then
+      r2min = r2
+      gcmc_pool_template = ires
+    end if
+  end do
+  irc = res(gcmc_pool_template)%irc
+  nat_mol = lib(irc)%nat
+  first = res(gcmc_pool_template)%start
+
+  call grow_arrays_for_solvent(gcmc_pool_request, nat_mol)
+  do im = 1, gcmc_pool_request
+    nwat = nwat + 1
+    nmol = nmol + 1
+    istart_mol(nmol) = nat_pro + 1
+    nres = nres + 1
+    res(nres)%start = nat_pro + 1
+    res(nres)%irc = irc
+    res(nres)%name = lib(irc)%nam
+    do ia = 0, nat_mol - 1
+      nat_pro = nat_pro + 1
+      xtop(3*nat_pro-2:3*nat_pro) = xtop(3*(first+ia)-2:3*(first+ia)) + gcmc_pool_parking
+      heavy(nat_pro) = heavy(first+ia)
+      makeH(nat_pro) = .false.
+    end do
+  end do
+  gcmc_pool = gcmc_pool_request
+
+  write(*,100) gcmc_pool, gcmc_pool_template
+100 format('Appended ',i6,' ghost solvent molecules for GCMC (copies of residue ',i6,').')
+end subroutine append_gcmc_pool
+
+
+subroutine place_gcmc_pool
+!!-------------------------------------------------------------------------------
+!!  subroutine place_gcmc_pool
+!!  Put the ghost solvent molecules on the coordinates of their template.
+!!  A ghost has no interactions in qdyn, so the overlap is harmless, and
+!!  inside the sphere it gets a charge group like any other solvent molecule.
+!!-------------------------------------------------------------------------------
+  integer                          :: nat_mol, first, ires, ia, ja
+
+  if(gcmc_pool <= 0) return
+
+  nat_mol = lib(res(gcmc_pool_template)%irc)%nat
+  first = res(gcmc_pool_template)%start
+  do ires = nres - gcmc_pool + 1, nres
+    do ia = 0, nat_mol - 1
+      ja = res(ires)%start + ia
+      xtop(3*ja-2:3*ja) = xtop(3*(first+ia)-2:3*(first+ia))
+    end do
+  end do
+  write(*,100) gcmc_pool
+100 format('The last ',i6,' solvent molecules are GCMC ghosts: use pool with this number in qdyn.')
+end subroutine place_gcmc_pool
 
 
 subroutine grow_arrays_for_solvent(nmore, atoms_per_molecule)
@@ -5967,7 +6105,8 @@ real function rwat_eff()
     rc = real(kr)*0.01
     rnwat = rnwat + 4.*pi*rc*rc*rho_solvent &
       *0.01-rho_ratio*npro_of_r(kr)
-    if ( int(rnwat) >= nwat - nexwat ) exit
+    !ghost molecules of the GCMC pool do not fill the sphere
+    if ( int(rnwat) >= nwat - nexwat - gcmc_pool ) exit
   end do
   rwat_eff = rc
 
