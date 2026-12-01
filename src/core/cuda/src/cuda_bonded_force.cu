@@ -231,7 +231,7 @@ __device__ void compute_torsion(int i, const dihe_idx_t* ids, const torsion_para
     atomic_add_force(&dvelocities[ak].z, force_per_cos * dpk.z);
 }
 
-__device__ void compute_improper(int i, const dihe_idx_t* ids, const dparam2_t* params, const int* eslot, const int* states, const morse_coupling_t* couplings, const double* lambdas, const coord_t* coords, dvel_t* dvelocities, energy_accum_t* e_improper, bool energy_step) {
+__device__ void compute_improper(int i, const dihe_idx_t* ids, const dparam2_t* params, const int* eslot, const int* states, const morse_coupling_t* couplings, bool topology_periodic, const double* lambdas, const coord_t* coords, dvel_t* dvelocities, energy_accum_t* e_improper, bool energy_step) {
     const int ai = ids[i].i, aj = ids[i].j, ak = ids[i].k, al = ids[i].l;
     const int s = states[i];
     const bool is_q = s >= 0;
@@ -259,7 +259,9 @@ __device__ void compute_improper(int i, const dihe_idx_t* ids, const dparam2_t* 
 
     const real_t k = static_cast<real_t>(params[i].x), phi0 = static_cast<real_t>(params[i].y);
 
-    const auto potential = is_q ? calc_q_improper(k, phi0, phi) : calc_improper2(k, phi0, phi);
+    const bool periodic = !is_q && topology_periodic;
+
+    const auto potential = periodic ? calc_improper2(k, phi0, phi) : calc_q_improper(k, phi0, phi);
     const real_t v = potential.x;
     const real_t dv_per_angle = potential.y;
 
@@ -273,18 +275,23 @@ __device__ void compute_improper(int i, const dihe_idx_t* ids, const dparam2_t* 
     const real_t sin_phi = sin(phi);
     real_t force_per_cos;
     if (abs(sin_phi) < static_cast<real_t>(tm06)) {
-        /*
-        dv_per_angle = k * -2.0 * sin(2.0 * phi - phi0)
-        force_per_cos = -dv_per_angle / sin_phi = 2.0 * k * sin(2.0 * phi - phi0) / sin(phi)
-
-        f(phi) = 2.0 * k * sin(2.0 * phi - phi0)
-        f' = 2.0 * k * cos(2.0 * phi - phi0) * 2.0
-
-        g(phi) = sin(phi)
-        g' = cos(phi)
-        */
         const real_t cos_phi_limit = cos_phi < 0 ? -1 : 1;
-        force_per_cos = static_cast<real_t>(4) * k * cos(static_cast<real_t>(2) * phi - phi0) / cos_phi_limit;
+        if (periodic) {
+            /*
+            dv_per_angle = k * -2.0 * sin(2.0 * phi - phi0)
+            force_per_cos = -dv_per_angle / sin_phi = 2.0 * k * sin(2.0 * phi - phi0) / sin(phi)
+
+            f(phi) = 2.0 * k * sin(2.0 * phi - phi0)
+            f' = 2.0 * k * cos(2.0 * phi - phi0) * 2.0
+
+            g(phi) = sin(phi)
+            g' = cos(phi)
+            */
+            force_per_cos = static_cast<real_t>(4) * k * cos(static_cast<real_t>(2) * phi - phi0) / cos_phi_limit;
+        } else {
+            // limit of -k*(phi - phi0) / sin(phi)
+            force_per_cos = -k / cos_phi_limit;
+        }
     } else {
         force_per_cos = -dv_per_angle / sin_phi;
     }
@@ -321,7 +328,7 @@ __global__ void bonded_kernel(
     const bond_idx_t* bond_ids, const cbond_t* bond_p, const int* bond_es, const int* bond_state,
     const angle_idx_t* angl_ids, const dparam2_t* angl_p, const int* angl_es, const int* angl_state, const morse_coupling_t* angl_couplings,
     const dihe_idx_t* tor_ids, const torsion_param_t* tor_p, const int* tor_es, const int* tor_state, const morse_coupling_t* tor_couplings,
-    const dihe_idx_t* imp_ids, const dparam2_t* imp_p, const int* imp_es, const int* imp_state, const morse_coupling_t* imp_couplings,
+    const dihe_idx_t* imp_ids, const dparam2_t* imp_p, const int* imp_es, const int* imp_state, const morse_coupling_t* imp_couplings, bool imp_periodic,
     const special_pair_term_t* special_pairs, foreign_targets_t foreign, bool energy_step, RestScale rest, int n_states,
     const double* lambdas, const coord_t* coords, dvel_t* dvel,
     energy_accum_t* e) {
@@ -342,7 +349,7 @@ __global__ void bonded_kernel(
     }
     tid -= n_torsion;
     if (tid < n_improper) {
-        compute_improper(tid, imp_ids, imp_p, imp_es, imp_state, imp_couplings, lambdas, coords, dvel, e, energy_step);
+        compute_improper(tid, imp_ids, imp_p, imp_es, imp_state, imp_couplings, imp_periodic, lambdas, coords, dvel, e, energy_step);
         return;
     }
     tid -= n_improper;
@@ -374,7 +381,7 @@ void CudaBondedForce::calc(Context& ctx) {
         data_.bond.ids->gpu_data_p, data_.bond.params->gpu_data_p, data_.bond.eslot->gpu_data_p, data_.bond.state->gpu_data_p,
         data_.angle.ids->gpu_data_p, data_.angle.params->gpu_data_p, data_.angle.eslot->gpu_data_p, data_.angle.state->gpu_data_p, data_.angle.couplings->gpu_data_p,
         data_.torsion.ids->gpu_data_p, data_.torsion.params->gpu_data_p, data_.torsion.eslot->gpu_data_p, data_.torsion.state->gpu_data_p, data_.torsion.couplings->gpu_data_p,
-        data_.improper.ids->gpu_data_p, data_.improper.params->gpu_data_p, data_.improper.eslot->gpu_data_p, data_.improper.state->gpu_data_p, data_.improper.couplings->gpu_data_p,
+        data_.improper.ids->gpu_data_p, data_.improper.params->gpu_data_p, data_.improper.eslot->gpu_data_p, data_.improper.state->gpu_data_p, data_.improper.couplings->gpu_data_p, data_.improper.topology_periodic,
         data_.special_pairs.terms->gpu_data_p, ctx.foreign_targets, ctx.energy_step, ctx.rest_scale, ctx.n_lambdas(),
         ctx.lambdas->gpu_data_p, ctx.coords->gpu_data_p, ctx.dvelocities->gpu_data_p, ctx.energy.device());
 }

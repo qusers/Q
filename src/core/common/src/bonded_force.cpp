@@ -423,6 +423,7 @@ void BondedForce::build_impropers(Context& ctx, const ParseResult& parsed, const
         couplings.push_back(coupling);
     }
 
+    data_.improper.topology_periodic = (ctx.topo.ff_type == FF_AMBER);
     data_.improper.n = static_cast<int>(ids.size());
     data_.improper.ids = HostDeviceBuffer<dihe_idx_t>::from_vector(ids, run_gpu);
     data_.improper.params = HostDeviceBuffer<dparam2_t>::from_vector(params, run_gpu);

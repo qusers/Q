@@ -256,6 +256,7 @@ void CpuBondedForce::calc_impropers(Context& ctx) {
     const auto* lambdas = ctx.lambdas->cpu_data_p;
 
     auto* e = ctx.energy.host();
+    const bool topology_periodic = data_.improper.topology_periodic;
     for (int i = 0; i < data_.improper.n; i++) {
         const int ai = ids[i].i, aj = ids[i].j, ak = ids[i].k, al = ids[i].l;
         const int s = state[i];
@@ -287,12 +288,15 @@ void CpuBondedForce::calc_impropers(Context& ctx) {
         const double k = params[i].x, phi0 = params[i].y;
         double v, dv_per_angle;
 
-        if (is_q) {
-            auto potential = calc_q_improper(k, phi0, phi);
+        const bool periodic = !is_q && topology_periodic;
+
+        if (periodic) {
+            auto potential = calc_improper2(k, phi0, phi);
             v = potential.x;
             dv_per_angle = potential.y;
         } else {
-            auto potential = calc_improper2(k, phi0, phi);
+            // q or !topology_periodic
+            auto potential = calc_q_improper(k, phi0, phi);
             v = potential.x;
             dv_per_angle = potential.y;
         }
@@ -306,7 +310,13 @@ void CpuBondedForce::calc_impropers(Context& ctx) {
         double force_per_cos;
         if (std::abs(sin_phi) < tm06) {
             double cos_phi_limit = cos_phi < 0 ? -1 : 1;
-            force_per_cos = 4.0 * k * cos(2.0 * phi - phi0) / cos_phi_limit;
+            if (periodic) {
+                // limit of 2k*sin(2*phi - phi0) / sin(phi)
+                force_per_cos = 4.0 * k * cos(2.0 * phi - phi0) / cos_phi_limit;
+            } else {
+                // limit of -k*(phi - phi0) / sin(phi)
+                force_per_cos = -k / cos_phi_limit;
+            }
         } else {
             // is_q always go to here. Because the cosine clamp keeps this denominator away from zero.
             force_per_cos = -dv_per_angle / sin_phi;

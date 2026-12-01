@@ -81,6 +81,12 @@ struct ImproperTerms {  // improper2: harmonic, double
     std::unique_ptr<HostDeviceBuffer<int>> state;  // -1 = ordinary topology term; >= 0 = Q-state index
 
     std::unique_ptr<HostDeviceBuffer<morse_coupling_t>> couplings;
+
+    // Form of the topology impropers (state < 0), chosen by FF_TYPE as in Q6 pot_energy_bonds:
+    //   true  (FF_AMBER)             : periodic, k * (1 + cos(2*phi - phi0))
+    //   false (FF_GROMOS, FF_CHARMM) : harmonic, 0.5 * k * (phi - phi0)^2
+    // Q-impropers (state >= 0) are always harmonic.
+    bool topology_periodic = true;
 };
 
 struct BondedData {
@@ -175,6 +181,7 @@ HD inline real_t2 calc_torsion(const real_t k, const real_t n, const real_t phi,
     return {v, dv};
 }
 
+// Periodic improper (Q6 improper2): topology impropers of FF_AMBER.
 // T is the precision of the geometry: double, or real_t in the GPU kernel.
 template <typename T>
 HD inline Real2<T> calc_improper2(const T k, const T phi0, const T phi) {
@@ -184,6 +191,8 @@ HD inline Real2<T> calc_improper2(const T k, const T phi0, const T phi) {
     return {v, dv};
 }
 
+// Harmonic improper (Q6 improper / qimproper): Q-impropers, and topology impropers of
+// FF_GROMOS and FF_CHARMM.
 template <typename T>
 HD inline Real2<T> calc_q_improper(const T k, const T phi0, const T phi) {
     T delta = phi - phi0;
