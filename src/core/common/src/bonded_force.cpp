@@ -79,12 +79,8 @@ int q_energy_slot(int state, EQSlot slot) {
 }  // namespace
 
 void BondedForce::init(Context& ctx, const ParseResult& parsed, const ConstraintData& shake_data, const std::vector<special_pair_term_t>& special_pairs) {
-    if (!parsed.q_shakes.empty()) {
-        throw InputError("State-dependent Q constraints are not implemented");
-    }
-
     for (const auto& bond : parsed.q_bonds) {
-        if (shake_data.contains(bond.ai, bond.aj)) {
+        if (shake_data.contains(bond.ai, bond.aj) && !shake_data.is_fep_only(bond.ai, bond.aj)) {
             throw InputError("A redefined Q-bond is constrained.");
         }
     }
@@ -120,7 +116,7 @@ void BondedForce::build_bonds(Context& ctx, const ParseResult& parsed, const Con
     // Normal bonds
     for (int i = 0; i < parsed.bonds.size(); i++) {
         const bond_t& bond = parsed.bonds[i];
-        if (bond.code == 0 || replaced.count(bond_key(bond.ai, bond.aj)) || shake_data.contains(bond.ai, bond.aj)) {
+        if (bond.code == 0 || replaced.count(bond_key(bond.ai, bond.aj)) || (shake_data.contains(bond.ai, bond.aj) && !shake_data.is_fep_only(bond.ai, bond.aj))) {
             continue;
         }
 
@@ -427,6 +423,7 @@ void BondedForce::build_impropers(Context& ctx, const ParseResult& parsed, const
         couplings.push_back(coupling);
     }
 
+    data_.improper.topology_periodic = (ctx.topo.ff_type == FF_AMBER);
     data_.improper.n = static_cast<int>(ids.size());
     data_.improper.ids = HostDeviceBuffer<dihe_idx_t>::from_vector(ids, run_gpu);
     data_.improper.params = HostDeviceBuffer<dparam2_t>::from_vector(params, run_gpu);

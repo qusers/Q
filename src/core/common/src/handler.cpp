@@ -84,9 +84,13 @@ void Handler::configure(const StageSettings& stage) {
         ctx.md.constraint_solute,
         ctx.md.constraint_hydrogens,
     };
-    if (!configured_ || flags != constraint_flags_) {
+    const std::vector<double> lambdas(ctx.lambdas->cpu_data_p, ctx.lambdas->cpu_data_p + ctx.n_lambdas());
+    const bool fep_constraints_stale = !system_.q_shakes.empty() && lambdas != constraint_lambdas_;
+
+    if (!configured_ || flags != constraint_flags_ || fep_constraints_stale) {
         rebuild_constraints_and_bonded();
         constraint_flags_ = flags;
+        constraint_lambdas_ = lambdas;
     }
 
     restraint_force_ = create_restraint_force_backend();

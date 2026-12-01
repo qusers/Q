@@ -1069,7 +1069,12 @@ void InpParser::ensure_fep() {
                 break;
 
             case 23:
-                for (int s = 0; s < fep_->states && static_cast<size_t>(s + 1) < f.size(); s++) fep_->q_shakes[s].push_back(f[s + 1]);
+                if (f.size() != static_cast<size_t>(2 + fep_->states)) {
+                    throw parse_error( "[shake_constraints]: expected two atom indices followed by one distance per state.");
+                }
+                for (int s = 0; s < fep_->states; s++) {
+                    fep_->q_shakes[s].push_back(f[0] + " " + f[1] + " " + f[2 + s]);
+                }
                 break;
             case 24:
                 if (f.size() != 6) {
