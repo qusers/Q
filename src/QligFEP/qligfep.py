@@ -917,6 +917,8 @@ class QligFEP:
                         outfile.write("#SBATCH -p shared\n")
                     elif self.cluster == "SNELLIUS":
                         outfile.write("#SBATCH -p rome\n")
+                    elif self.cluster == "SNELLIUS_GPU":
+                        outfile.write("#SBATCH -p gpu_a100\n")
                     try:
                         if self.system == "water":
                             jobname = "w_"

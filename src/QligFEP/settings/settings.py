@@ -80,6 +80,25 @@ SNELLIUS = {
     **Q_PATHS,
 }
 
+# Snellius's GPU nodes, for the QGPU engine. qdyn is QGPU's build, which needs
+# the CUDA runtime, and the run needs the 2024 stack's Python; the CPU stack of
+# SNELLIUS is not loaded. NTASKS is one gpu_a100 GPU's share of a node: 72 cores
+# over 4 GPUs.
+SNELLIUS_GPU = {
+    "NODES": "1",
+    "NTASKS": "18",
+    "TIME": "0-08:00:00",  # d-hh:mm:ss
+    "MODULES": nljoin(
+        [
+            "module purge",
+            "module load 2024",
+            "module load CUDA/12.6.0",
+            "module load Python/3.12.3-GCCcore-13.3.0",
+        ]
+    ),
+    **Q_PATHS,
+}
+
 ALICE = {
     "MAINDIR": Q_DIR,
     "NODES": "1",
@@ -156,6 +175,7 @@ LOCAL = {
 CLUSTER_DICT = {
     "CSB": CSB,
     "SNELLIUS": SNELLIUS,
+    "SNELLIUS_GPU": SNELLIUS_GPU,
     "ALICE": ALICE,
     "HEBBE": HEBBE,
     "KEBNE": KEBNE,
