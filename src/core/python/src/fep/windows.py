@@ -216,17 +216,43 @@ def place_windows(table, n_windows):
     return np.array(lambdas), low
 
 
+def choose_windows(table, target, fewest, most):
+    """The fewest windows, from `fewest` to `most`, whose expected acceptance reaches `target`.
+
+    Returns (lambdas, acceptance) as place_windows(). If even `most` windows stay below the
+    target, those are returned: the caller sees it from the acceptance.
+    """
+    for n_windows in range(min(fewest, most), most + 1):
+        lambdas, acceptance = place_windows(table, n_windows)
+        if acceptance >= target:
+            break
+    return lambdas, acceptance
+
+
 def get_windows(engine, config, end0, end1, energy_file, n_windows, steps=500, energy=10, discard=0.2,
-                with_table=False):
+                with_table=False, target=None, fewest=8):
     """The windows of this leg: (lambdas, states, acceptance).
 
     lambdas: n_windows values from 0 to 1; states: a starting state for each; acceptance: the
     swap acceptance to expect between neighbours. with_table=True adds the acceptance table.
+
+    With target (an acceptance between 0 and 1) the number of windows is chosen for this leg:
+    the fewest, from `fewest` up to n_windows, whose expected acceptance reaches the target
+    (choose_windows). len(lambdas) is then that number.
     """
     swept = sweep(engine, config, end0, end1, energy_file, steps, energy, discard)
     table = acceptance_table(swept, config.temperature)
-    lambdas, acceptance = place_windows(table, n_windows)
-    log.info("placed %d windows, expected swap acceptance %.2f", n_windows, acceptance)
+    if target is None:
+        lambdas, acceptance = place_windows(table, n_windows)
+        log.info("placed %d windows, expected swap acceptance %.2f", n_windows, acceptance)
+    else:
+        most = n_windows
+        lambdas, acceptance = choose_windows(table, target, fewest, most)
+        n_windows = len(lambdas)
+        log.info("chose %d windows (allowed: %d to %d) for the target acceptance %.2f: expected swap "
+                 "acceptance %.2f", n_windows, min(fewest, most), most, target, acceptance)
+        if acceptance < target:
+            log.info("    the target is not reached with %d windows: this leg needs more", most)
     log.info("    lambdas: %s", " ".join(f"{lam:.3f}" for lam in lambdas))
     even = np.linspace(0.0, 1.0, n_windows)
     log.info("    (evenly spaced windows would have: %s)",

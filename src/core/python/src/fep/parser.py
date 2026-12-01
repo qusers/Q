@@ -69,7 +69,13 @@ def parse_args(argv=None):
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--precision", default="spfp", choices=("spfp", "double"))
     parser.add_argument("--windows", type=int, required=True,
-                        help="number of lambda windows, 0 and 1 included")
+                        help="number of lambda windows, 0 and 1 included (with --acceptance: the most allowed)")
+    parser.add_argument("--acceptance", type=float,
+                        help="choose the number of windows for this leg: the fewest, from --min-windows up "
+                             "to --windows, whose expected swap acceptance between neighbours reaches this "
+                             "value (e.g. 0.5); without it exactly --windows are used")
+    parser.add_argument("--min-windows", type=int, default=8,
+                        help="fewest lambda windows that --acceptance may choose")
     parser.add_argument("--replicate", type=int, default=1,
                         help="which replicate this run is, from 1; it selects the seed")
     parser.add_argument("--out", type=Path, default=Path("."),
@@ -92,6 +98,15 @@ def parse_args(argv=None):
                              "the changed element and the atoms bonded to it (replaces --release-rotors)")
     parser.add_argument("--refine", action="store_true",
                         help="after settling, place the windows again from the measured work and settle again")
+    parser.add_argument("--extend", type=int, metavar="CYCLES",
+                        help="continue the production of this replicate for CYCLES more cycles, from the "
+                             "window states that an earlier run stored (states.npz); the windows are those "
+                             "of that run, and its results are extended, not replaced")
+    parser.add_argument("--keep-states", default="unconverged", choices=("unconverged", "always", "never"),
+                        help="when to store the final state of every window (states.npz, for --extend): "
+                             "if the run is not converged (default), always, or never")
+    parser.add_argument("--save-every", type=int, default=1,
+                        help="save the coordinates after every this many swap cycles (default: every cycle)")
     parser.add_argument("--save-atoms", type=_atoms, default=(),
                         help="extra atoms whose coordinates are saved, 1-based: 1435,1496 or 1430:1440; "
                              "the Q atoms are always saved")
@@ -99,6 +114,14 @@ def parse_args(argv=None):
     args.rest = tuple(x for group in args.rest for x in group)    # "0.8,0.64" or "0.8 0.64"
     if args.windows < 2:
         parser.error("--windows must be at least 2")
+    if args.acceptance is not None and not 0.0 < args.acceptance < 1.0:
+        parser.error("--acceptance must be between 0 and 1")
+    if args.min_windows < 2:
+        parser.error("--min-windows must be at least 2")
+    if args.extend is not None and args.extend < 1:
+        parser.error("--extend must be at least 1")
+    if args.save_every < 1:
+        parser.error("--save-every must be at least 1")
     if args.replicate < 1:
         parser.error("--replicate counts from 1")
     return args

@@ -225,8 +225,74 @@ def load_result(path):
                       data["coords"] if "coords" in data else None)
 
 
-def summary(result, temperature):
-    """The outcome of a run as text: the free energy, and a line for every pair of neighbours."""
+def save_states(states, path):
+    """Write the state of every window (Result.states) to an .npz file, replaced in one step.
+
+    With them a later run continues the production where this one stopped (run_hrex --extend).
+    """
+    path = Path(path)
+    partial = path.with_name(path.name + ".partial.npz")
+    np.savez(partial, coords=np.array([s["coords"] for s in states]),
+             velocities=np.array([s["velocities"] for s in states]),
+             theta_corr=np.array([s["theta_corr"] for s in states]))
+    os.replace(partial, path)
+
+
+def load_states(path):
+    """The states that save_states wrote, one per window."""
+    with np.load(path) as data:
+        return [{"coords": c, "velocities": v, "theta_corr": t}
+                for c, v, t in zip(data["coords"], data["velocities"], data["theta_corr"])]
+
+
+def join_results(first, second):
+    """The result of a run (`first`) and of its continuation (`second`) as one run.
+
+    `second` must have started from the states of `first` with the same windows. Its swap history
+    numbers the configurations from 0 again; here they keep the numbers they had in `first`, so
+    that round trips are counted through the join. The coordinates are joined if both parts
+    saved the same atoms, otherwise only those of `first` are kept.
+    """
+    if first.windows != second.windows:
+        raise ValueError("the two parts have different windows")
+    held = first.replica[-1]                         # configuration in each window when `second` began
+    coords = first.coords
+    if first.coords is not None and second.coords is not None and first.coords.shape[1:] == second.coords.shape[1:]:
+        coords = np.concatenate([first.coords, second.coords])
+    return Result(first.windows, np.concatenate([first.work_up, second.work_up], axis=1),
+                  np.concatenate([first.work_down, second.work_down], axis=1),
+                  np.concatenate([first.replica, held[second.replica[1:]]]),
+                  first.tried + second.tried, first.accepted + second.accepted, second.states, coords)
+
+
+def leg_problems(result, temperature, halves=1.0, acceptance=0.1):
+    """Why the run of a leg is not converged: a list of short texts, empty if nothing is found.
+
+    Checked: no configuration made a round trip; the free energies of the two halves differ by
+    more than `halves` kcal/mol; a pair of lambda windows (both with scale 1) swaps less often
+    than `acceptance`. The same limits as the FAIL flags of hrex_quality.py.
+    """
+    problems = []
+    if int(result.round_trips.sum()) == 0:
+        problems.append("no round trip")
+    try:
+        gap = free_energy(result, temperature, 0.5, 1.0) - free_energy(result, temperature, 0.0, 0.5)
+        if abs(gap) > halves:
+            problems.append(f"the halves differ by {gap:+.2f} kcal/mol")
+    except ValueError:
+        pass
+    pairs = [result.acceptance[k] for k in range(len(result.windows) - 1)
+             if result.windows[k].scale == 1.0 and result.windows[k + 1].scale == 1.0]
+    if pairs and min(pairs) < acceptance:
+        problems.append(f"a lambda pair has acceptance {min(pairs):.2f}")
+    return problems
+
+
+def summary(result, temperature, problems=None):
+    """The outcome of a run as text: the free energy, and a line for every pair of neighbours.
+
+    problems: what leg_problems() found; adds the line "converged" (yes, or no and why).
+    """
     steps = free_energy_steps(result, temperature)
     trips = result.round_trips
     lines = [f"windows                {len(result.windows)}",
@@ -240,6 +306,8 @@ def summary(result, temperature):
                   f"dG second half         {free_energy(result, temperature, 0.5, 1.0):.4f}"]
     except ValueError:
         pass
+    if problems is not None:
+        lines.append("converged              " + ("no: " + "; ".join(problems) if problems else "yes"))
     lines += ["", "lambda   scale   next_lambda  acceptance  dF_to_next"]
     for k, step in enumerate(steps):
         a, b = result.windows[k], result.windows[k + 1]
