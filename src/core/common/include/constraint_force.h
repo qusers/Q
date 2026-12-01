@@ -16,13 +16,20 @@ struct ConstraintData {
     int n_constraints = 0;
     std::unique_ptr<HostDeviceBuffer<int>> mol_n_constraints;
     std::unique_ptr<HostDeviceBuffer<ConstraintBond>> constraint_bonds;
-    std::set<std::pair<int, int>> constrained_pairs;
+    std::set<std::pair<int, int>> constrained_pairs;  // all constrained pairs (1-based, min/max)
+
+    // Pairs constrained only by the FEP [shake_constraints] section, not by the
+    // automatic shake_* rules. As in Q6, their topology/Q bond energy is kept.
+    std::set<std::pair<int, int>> fep_only_pairs;
 
     bool enabled() const {
         return n_constraints > 0;
     }
     bool contains(int ai, int aj) const {
         return constrained_pairs.count(std::minmax(ai, aj));
+    }
+    bool is_fep_only(int ai, int aj) const {
+        return fep_only_pairs.count(std::minmax(ai, aj));
     }
 };
 

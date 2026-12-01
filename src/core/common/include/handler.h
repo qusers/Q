@@ -78,4 +78,5 @@ class Handler {
     bool state_ready_ = false;
     bool broken_ = false;                     // NEW: set when run() throws
     std::array<bool, 3> constraint_flags_{};  // solvent, solute, hydrogens of the last build
+    std::vector<double> constraint_lambdas_;  // lambdas of the last build ([shake_constraints] lengths)
 };

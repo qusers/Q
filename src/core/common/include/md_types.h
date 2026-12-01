@@ -289,10 +289,10 @@ struct offdiag_record_t {
 };
 
 struct q_shake_t {
-    int ai;
-    int aj;
+    int ai;  // 1-based topology atom
+    int aj;  // 1-based topology atom
     double dist;
-};  // no use
+}; // ParseResult::q_shakes layout: [state * n_shakes + i]
 
 struct q_softcore_t {
     double s;
