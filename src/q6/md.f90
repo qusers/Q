@@ -46,7 +46,6 @@ module md
   character*(*), parameter  :: md_date = '2015-02-22'
   real, parameter           :: rho_wat = 0.0335  ! molecules / A**3
   real, parameter           :: boltz = 0.001986
-  real(8), parameter        :: born_ke = 332.0637_8 ! kcal*A/(mol*e**2)
   real(8), parameter        :: angle_cosine_limit = 0.999_8
   real(8), parameter        :: dihedral_sin_threshold = 1.0e-6_8
   real(8)                   :: pi, deg2rad !set in sub startup
@@ -17956,7 +17955,8 @@ subroutine init_perstate_born
   if (nstates <= 0) call die('perstate_born_correction requires alchemical states')
   if (rwat <= 0.0_8) call die('perstate_born_correction requires a positive solvent radius')
 
-  born_C = born_coefficient(born_ke, born_eps, rwat)
+  ! The Coulomb constant of the topology, as for the explicit electrostatics in the sphere.
+  born_C = born_coefficient(coulomb_constant, born_eps, rwat)
 
   if (allocated(born_self_state)) deallocate(born_self_state)
   allocate(born_self_state(nstates), stat=alloc_status)
@@ -17965,6 +17965,7 @@ subroutine init_perstate_born
   write(*,'(a)') 'Per-state exterior Born term           : ON'
   write(*,'(a,f10.4)') 'Born solvent radius                    = ', rwat
   write(*,'(a,f10.2)') 'Born dielectric                        = ', born_eps
+  write(*,'(a,f10.4)') 'Born Coulomb constant                  = ', coulomb_constant
   write(*,'(a,f10.4)') 'Born coefficient                       = ', born_C
   do istate = 1, nstates
     q_sphere = born_crg_env + q_region_state(istate)
