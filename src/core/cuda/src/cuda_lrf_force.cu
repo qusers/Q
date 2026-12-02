@@ -1,6 +1,7 @@
 #include "cuda_force_accumulation.cuh"
 #include "cuda_lrf_force.cuh"
 #include "cuda_nonbonded_pair.cuh"
+#include "cuda_softcore_pairs.cuh"
 #include "geometry.h"
 #include "qgpu_error.h"
 
@@ -194,7 +195,11 @@ __global__ void build_exact_cluster_tiles_kernel(
     int* list_overflow,
 
     ExactEntry* exact_entries,
-    uint32_t* exact_pair_masks) {
+    uint32_t* exact_pair_masks,
+
+    int* q_tile_map,  // nullptr without soft-core
+    int q_cluster_begin,
+    int q_cluster_end) {
     constexpr unsigned FULL_MASK = 0xffffffffu;
     constexpr uint8_t Q = static_cast<uint8_t>(AtomCategory::Q);
 
@@ -292,6 +297,15 @@ __global__ void build_exact_cluster_tiles_kernel(
         const size_t mask_index = static_cast<size_t>(output_index) * 32 + lane;
 
         exact_pair_masks[mask_index] = pair_mask;
+    }
+
+    if (lane == 0 && q_tile_map != nullptr) {
+        if (x_cluster >= q_cluster_begin && x_cluster < q_cluster_end) {
+            q_tile_map[static_cast<size_t>(x_cluster - q_cluster_begin) * n_clusters + y_cluster] = output_index;
+        }
+        if (y_cluster >= q_cluster_begin && y_cluster < q_cluster_end) {
+            q_tile_map[static_cast<size_t>(y_cluster - q_cluster_begin) * n_clusters + x_cluster] = output_index;
+        }
     }
 }
 
@@ -652,9 +666,6 @@ __global__ void exact_tiles_nonbonded_force_kernel(
     // ---- topology scalars (passed by value) ----
     real_t coulomb_constant,  // ctx.topo.coulomb_constant
     int vdw_rule,
-    const real_t* atom_softcore,
-    GapsysKernelParams sc_params,
-    foreign_targets_t foreign,
     RestScale rest,
     bool energy_step,
 
@@ -685,7 +696,7 @@ __global__ void exact_tiles_nonbonded_force_kernel(
     const int y_idx = tile.y_start + lane;
 
     nonbonded_force_calculation(x_idx, y_idx, pair_mask, tile.x_start, tile.y_start, n_states, atom_idx,
-                                category, q_state, atom_lambdas, atom_charge, atom_vdw, coulomb_constant, vdw_rule, atom_softcore, sc_params, foreign, rest, energy_step, cx, cy, cz, dvelocities, e);
+                                category, q_state, atom_lambdas, atom_charge, atom_vdw, coulomb_constant, vdw_rule, rest, energy_step, cx, cy, cz, dvelocities, e);
 }
 
 __global__ void compute_lrf_centers_kernel(
@@ -1138,9 +1149,6 @@ void CudaLrfForce::calc_exact_tiles(Context& ctx, const NonbondedCoordinates& co
         static_cast<real_t>(ctx.topo.coulomb_constant),
 
         ctx.topo.vdw_rule,
-        data_->atom_softcore->gpu_data_p,
-        data_->softcore,
-        ctx.foreign_targets,
         ctx.rest_scale,
         ctx.energy_step,
 
@@ -1260,6 +1268,7 @@ void CudaLrfForce::build_exact_atom_tiles(Context& ctx) {
 
     exact_tile_count_->zero();
     list_overflow_->zero();
+    if (q_tile_map_) check_cuda(cudaMemset(q_tile_map_->gpu_data_p, 0xFF, q_tile_map_->length * sizeof(int)));  // -1
 
     constexpr int threads = 256;
     constexpr int warps_per_block = threads / 32;
@@ -1285,7 +1294,10 @@ void CudaLrfForce::build_exact_atom_tiles(Context& ctx) {
         list_overflow_->gpu_data_p,
 
         exact_tiles_->gpu_data_p,
-        exact_pair_masks_->gpu_data_p);
+        exact_pair_masks_->gpu_data_p,
+        q_tile_map_ ? q_tile_map_->gpu_data_p : nullptr,
+        q_cluster_begin_,
+        q_cluster_end_);
 
     check_cuda(cudaGetLastError());
 
@@ -1303,11 +1315,26 @@ void CudaLrfForce::build_exact_atom_tiles(Context& ctx) {
     }
 }
 
-void CudaLrfForce::calc(Context& ctx, const NonbondedCoordinates& coords) {
+void CudaLrfForce::update_lists(Context& ctx, const NonbondedCoordinates& coords) {
     if (ctx.step == ctx.md.steps || ctx.step % ctx.md.non_bond == 0) {
         init_calculation_groups(ctx, coords);
         init_lrf_coefficients(ctx, coords);
     }
+}
+
+void CudaLrfForce::calc(Context& ctx, const NonbondedCoordinates& coords) {
     calc_exact_tiles(ctx, coords);
     calc_lrf(ctx, coords);
+}
+
+void CudaLrfForce::enable_soft_tile_map(int q_cluster_begin, int q_cluster_end) {
+    q_cluster_begin_ = q_cluster_begin;
+    q_cluster_end_ = q_cluster_end;
+    const int n_clusters = data_->n_total / 32;
+    q_tile_map_ = std::make_unique<HostDeviceBuffer<int>>(static_cast<size_t>(q_cluster_end - q_cluster_begin) * n_clusters, false, true);
+    check_cuda(cudaMemset(q_tile_map_->gpu_data_p, 0xFF, q_tile_map_->length * sizeof(int)));
+}
+
+SoftMaskView CudaLrfForce::soft_mask_view() const {
+    return {exact_pair_masks_->gpu_data_p, q_tile_map_ ? q_tile_map_->gpu_data_p : nullptr, data_->n_total / 32, q_cluster_begin_};
 }

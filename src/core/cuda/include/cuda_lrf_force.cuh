@@ -1,6 +1,8 @@
 #pragma once
 #include "nonbonded_force.h"
 
+struct SoftMaskView;
+
 struct NonbondedCoordinates {
     const real_t* x;
     const real_t* y;
@@ -23,10 +25,19 @@ struct ExactEntry {
 class CudaLrfForce final {
    public:
     void init(Context& ctx, const NonbondedData& data);
+    // Rebuilds the exact tiles and the LRF coefficients on the steps that need it.
+    void update_lists(Context& ctx, const NonbondedCoordinates& coords);
+    // Exact tiles, then the LRF far field. Call update_lists first.
     void calc(Context& ctx, const NonbondedCoordinates& coords);
 
+    // Soft-core: also record, for every exact tile of a Q cluster in [q_cluster_begin, q_cluster_end),
+    // its index, so CudaSoftcorePairs can find a pair's bit in the exact masks.
+    void enable_soft_tile_map(int q_cluster_begin, int q_cluster_end);
+    SoftMaskView soft_mask_view() const;
+
    private:
-    void init_calculation_groups(Context& ctx, const NonbondedCoordinates& coords);
+    void
+    init_calculation_groups(Context& ctx, const NonbondedCoordinates& coords);
     void init_lrf_coefficients(Context& ctx, const NonbondedCoordinates& coords);
     void calc_exact_tiles(Context& ctx, const NonbondedCoordinates& coords);
     void calc_lrf(Context& ctx, const NonbondedCoordinates& coords);
@@ -50,4 +61,9 @@ class CudaLrfForce final {
     std::unique_ptr<HostDeviceBuffer<int>> lrf_slot_to_group_range_;
 
     std::unique_ptr<HostDeviceBuffer<uint32_t>> exact_pair_masks_;
+
+    // [(Q cluster - q_cluster_begin_) * n_clusters + other cluster] -> exact tile index, -1 if not exact
+    std::unique_ptr<HostDeviceBuffer<int>> q_tile_map_;
+    int q_cluster_begin_ = 0;
+    int q_cluster_end_ = 0;
 };
