@@ -331,11 +331,15 @@ class FepReader:
                 method_idx = self.methods_list.index(mname)
                 method_energies = np.array([energies[repID][method_idx] for repID in all_replicates])
                 all_energies_arr.append(", ".join([f"{n:.3f}" for n in method_energies]))
+                # Sample standard deviation over the replicates that finished; failed ones (NaN)
+                # do not count towards the sample size. Undefined (NaN) with fewer than two.
+                finished = method_energies[np.isfinite(method_energies)]
+                std = float(np.std(finished, ddof=1)) if finished.size > 1 else float("nan")
                 method_results[mname] = {
                     "energies": method_energies.tolist(),
-                    "avg": np.nanmean(method_energies),
-                    "sem": float(np.nanstd(method_energies) / np.sqrt(method_energies.shape)),
-                    "std": np.nanstd(method_energies),
+                    "avg": float(np.mean(finished)) if finished.size else float("nan"),
+                    "sem": std / float(np.sqrt(finished.size)) if finished.size > 1 else float("nan"),
+                    "std": std,
                 }
             logger.debug("energies:\n" + "\n".join(all_energies_arr))
 
