@@ -317,7 +317,7 @@ Only unmapped atoms become dummies, so no inter-ligand distance restraints are
 needed.
 
 The core comes from a Kartograf mapping of the two ligand poses (atoms within
-1.2 Å, partial rings allowed, chirality inversions rejected). The unique atoms
+1.2 Å, partial rings allowed, chirality inversions and cis/trans flips rejected). The unique atoms
 of each ligand are split into dummy groups, and each group hangs from one core
 anchor atom. In the state where a group is a dummy, only the bonds, angles and
 impropers inside the group plus its anchor, and the angles to one core neighbor
@@ -336,7 +336,11 @@ atom mapping and the dummy groups are written to
 - hydrogens map only onto hydrogens;
 - the core keeps the same bonds in both ligands;
 - a hydrogen whose X–H bond length changes is unmapped, because SHAKE lengths
-  are fixed for each run.
+  are fixed for each run;
+- a substituent that is cis in one ligand and trans in the other about a bond
+  that cannot rotate (double, aromatic, or the C–N bond of an amide, urea,
+  carbamate or thioamide) is unmapped, so neither ligand is simulated as its
+  other E/Z isomer or amide rotamer.
 
 Use `--hybrid-max-distance` to change the 1.2 Å mapping distance.
 

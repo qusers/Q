@@ -10,14 +10,20 @@ be mapped in part. It is then reduced until it satisfies what the hybrid needs:
 * the core keeps the same bond graph in both ligands (no ring opening or closing in the
   core), unless ``allow_bond_changes`` is set;
 * the core is one connected fragment;
-* no mapped four-coordinate centre has its chirality inverted between the two poses.
+* no mapped four-coordinate centre has its chirality inverted between the two poses;
+* no mapped torsion about a bond that cannot rotate (double, aromatic, or the C-N bond of an
+  amide, urea, carbamate or thioamide) is cis in one ligand and trans in the other. The core
+  has one set of coordinates, so such a mapping would simulate one ligand as its other E/Z
+  isomer or amide rotamer. The offending substituent is unmapped: it is then a dummy in one
+  state and a separate atom in the other.
 
 Mappings with fewer than four mapped heavy atoms, or that turn a single bond into a triple
 bond, are rejected.
 
 Acknowledgement
-    Rejecting chirality inversions in the core follows timemachine
-    (https://github.com/proteneer/timemachine, Relay Therapeutics); unmapping hydrogens with
+    Rejecting chirality inversions and cis/trans flips in the core follows timemachine
+    (https://github.com/proteneer/timemachine, Relay Therapeutics), whose flip rule covers
+    double and aromatic bonds and amides with a carbon on the carbonyl; unmapping hydrogens with
     a changing constrained bond and the two rejection rules follow OpenFE's relative hybrid
     topology protocol (https://github.com/OpenFreeEnergy/openfe). The mapping itself is
     computed by Kartograf (https://github.com/OpenFreeEnergy/kartograf). The code in this
@@ -250,6 +256,99 @@ def chirality_flips(lig_a, lig_b, mapping) -> list[int]:
     return flips
 
 
+# N-C bond of an amide, urea, carbamate or thioamide: rotation about it is too slow to sample.
+_AMIDE_LIKE = Chem.MolFromSmarts("[NX3]-[CX3]=[OX1,SX1]")
+
+
+def rigid_bonds(mol: Chem.Mol) -> set[frozenset[int]]:
+    """Bonds of ``mol`` that do not rotate during a simulation: double, aromatic and amide-like."""
+    rigid = {
+        frozenset((b.GetBeginAtomIdx(), b.GetEndAtomIdx()))
+        for b in mol.GetBonds()
+        if b.GetIsAromatic() or b.GetBondType() == Chem.BondType.DOUBLE
+    }
+    rigid |= {frozenset(match[:2]) for match in mol.GetSubstructMatches(_AMIDE_LIKE)}
+    return rigid
+
+
+def _same_side(xyz, i: int, j: int, k: int, m: int) -> float | None:
+    """Positive if i and m are on the same side of the bond j-k (cis), negative if opposite.
+
+    ``None`` if i-j-k or j-k-m is linear, where cis and trans are undefined.
+    """
+    axis = xyz[k] - xyz[j]
+    axis = axis / np.linalg.norm(axis)
+    off_i = (xyz[i] - xyz[j]) - np.dot(xyz[i] - xyz[j], axis) * axis
+    off_m = (xyz[m] - xyz[k]) - np.dot(xyz[m] - xyz[k], axis) * axis
+    if min(np.linalg.norm(off_i), np.linalg.norm(off_m)) < 0.1:
+        return None
+    return float(np.dot(off_i, off_m))
+
+
+def planar_torsion_flips(mol_a: Chem.Mol, mol_b: Chem.Mol, mapping) -> list[tuple[int, int, int, int]]:
+    """Mapped torsions i-j-k-m (indices in A) that are cis in one ligand and trans in the other.
+
+    Only torsions about a bond j-k that is rigid in both ligands (:func:`rigid_bonds`) are
+    compared, each in its own ligand's conformer.
+    """
+    xyz_a, xyz_b = mol_a.GetConformer().GetPositions(), mol_b.GetConformer().GetPositions()
+    rigid_b = rigid_bonds(mol_b)
+
+    def mapped_neighbours(atom: int, other: int) -> list[int]:
+        return [
+            n.GetIdx()
+            for n in mol_a.GetAtomWithIdx(atom).GetNeighbors()
+            if n.GetIdx() != other and n.GetIdx() in mapping
+        ]
+
+    flips = []
+    for j, k in map(sorted, rigid_bonds(mol_a)):
+        if j not in mapping or k not in mapping or frozenset((mapping[j], mapping[k])) not in rigid_b:
+            continue
+        for i, m in itertools.product(mapped_neighbours(j, k), mapped_neighbours(k, j)):
+            if i == m:
+                continue
+            image = [mapping[x] for x in (i, j, k, m)]
+            if (
+                mol_b.GetBondBetweenAtoms(image[0], image[1]) is None
+                or mol_b.GetBondBetweenAtoms(image[2], image[3]) is None
+            ):
+                continue
+            side_a, side_b = _same_side(xyz_a, i, j, k, m), _same_side(xyz_b, *image)
+            if side_a is not None and side_b is not None and side_a * side_b < 0:
+                flips.append((i, j, k, m))
+    return flips
+
+
+def planar_flips_to_unmap(mol_a: Chem.Mol, mol_b: Chem.Mol, mapping) -> list[int]:
+    """Atoms (indices in A) to unmap to remove one cis/trans flip; empty if there is none.
+
+    A flip about a bond j-k is removed by unmapping the flipped substituents of j or those of
+    k. The end that takes fewer mapped atoms with it is chosen (each substituent counts with
+    the mapped atoms that hang from it), so a hydrogen goes before a larger group.
+    """
+    flips = planar_torsion_flips(mol_a, mol_b, mapping)
+    if not flips:
+        return []
+    _, j, k, _ = flips[0]
+    ends = {
+        j: {i for i, j2, k2, _ in flips if (j2, k2) == (j, k)},
+        k: {m for _, j2, k2, m in flips if (j2, k2) == (j, k)},
+    }
+
+    def cost(end: int) -> int:
+        branch, todo = {end}, list(ends[end])
+        while todo:
+            x = todo.pop()
+            if x in branch:
+                continue
+            branch.add(x)
+            todo.extend(n.GetIdx() for n in mol_a.GetAtomWithIdx(x).GetNeighbors() if n.GetIdx() in mapping)
+        return len(branch)
+
+    return sorted(ends[min(ends, key=lambda end: (cost(end), end))])
+
+
 def hybrid_core_mapping(
     lig_a: LigandParameters,
     lig_b: LigandParameters,
@@ -280,7 +379,15 @@ def hybrid_core_mapping(
         mapping = largest_connected_core(lig_a, mapping)
         flips = chirality_flips(lig_a, lig_b, mapping)
         if not flips:
-            break
+            flipped = planar_flips_to_unmap(mol_a, mol_b, mapping)
+            if not flipped:
+                break
+            logger.info(
+                f"{[lig_a.atoms[x].name for x in flipped]} of {lig_a.name} are cis in one ligand and trans in "
+                "the other about a bond that cannot rotate; unmapping them"
+            )
+            for x in flipped:
+                del mapping[x]
         for c in flips:
             # Usually a permutation of equivalent hydrogens (e.g. a methyl becoming a CH-R);
             # unmapping those keeps the heavy-atom core. Otherwise drop the centre itself.

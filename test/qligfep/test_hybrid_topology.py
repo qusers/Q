@@ -15,7 +15,12 @@ from pathlib import Path
 import pytest
 
 from QligFEP import hybrid_mapping
-from QligFEP.hybrid_mapping import hybrid_core_mapping, require_kartograf
+from QligFEP.hybrid_mapping import (
+    hybrid_core_mapping,
+    planar_flips_to_unmap,
+    planar_torsion_flips,
+    require_kartograf,
+)
 from QligFEP.hybrid_topology import (
     HybridTopology,
     HybridWriter,
@@ -336,6 +341,94 @@ def test_dummy_groups_keep_an_anchor_angle(hybrids):
                 and set(t.atoms_s1) & g.atoms
             ]
             assert kept, f"dummy group on atom {g.bond_anchor} has no angle to its angle anchor"
+
+
+def _embedded(smiles):
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert AllChem.EmbedMolecule(mol, randomSeed=7) == 0
+    return mol
+
+
+@pytest.mark.parametrize("smiles", ["CC(N)=O", "NC(N)=O", "COC(N)=O"])  # amide, urea, carbamate
+def test_planar_flip_swapped_amide_hydrogens(smiles):
+    """Swapping the two N-H hydrogens of an -NH2 on a carbonyl maps a cis torsion onto a trans one."""
+    mol = _embedded(smiles)
+    nitrogen = next(a for a in mol.GetAtoms() if a.GetSymbol() == "N")
+    h1, h2 = (n.GetIdx() for n in nitrogen.GetNeighbors() if n.GetSymbol() == "H")
+    identity = {a.GetIdx(): a.GetIdx() for a in mol.GetAtoms()}
+    assert planar_torsion_flips(mol, mol, identity) == []
+    assert planar_flips_to_unmap(mol, mol, identity) == []
+    swapped = {**identity, h1: h2, h2: h1}
+    flips = planar_torsion_flips(mol, mol, swapped)
+    assert flips and all({h1, h2} & {i, m} for i, _, _, m in flips)
+    # the hydrogens go, not the heavier groups on the carbonyl carbon
+    assert planar_flips_to_unmap(mol, mol, swapped) == sorted((h1, h2))
+    trimmed = {a: b for a, b in swapped.items() if a not in (h1, h2)}
+    assert planar_torsion_flips(mol, mol, trimmed) == []
+
+
+def test_planar_flip_z_to_e_alkene():
+    """(Z)- -> (E)-1-chloropropene mapped atom by atom: Cl and H of the CHCl end are unmapped,
+    which costs fewer atoms than the methyl and H of the other end."""
+    z, e = _embedded("Cl/C=C\\C"), _embedded("Cl/C=C/C")
+    mapping = {a.GetIdx(): a.GetIdx() for a in z.GetAtoms()}
+    assert planar_torsion_flips(z, e, mapping)
+    drop = planar_flips_to_unmap(z, e, mapping)
+    assert sorted(z.GetAtomWithIdx(x).GetSymbol() for x in drop) == ["Cl", "H"]
+    assert {z.GetAtomWithIdx(x).GetNeighbors()[0].GetIdx() for x in drop} == {1}
+    for x in drop:
+        del mapping[x]
+    assert planar_torsion_flips(z, e, mapping) == []
+
+
+def test_planar_flip_ignores_rotatable_and_linear_bonds():
+    butane_a, butane_b = _embedded("CCCC"), _embedded("CCCC")
+    from rdkit.Chem import rdMolTransforms as T
+
+    T.SetDihedralDeg(butane_a.GetConformer(), 0, 1, 2, 3, 60.0)
+    T.SetDihedralDeg(butane_b.GetConformer(), 0, 1, 2, 3, 180.0)
+    identity = {a.GetIdx(): a.GetIdx() for a in butane_a.GetAtoms()}
+    assert planar_torsion_flips(butane_a, butane_b, identity) == []
+    allene = _embedded("C=C=C")
+    assert planar_torsion_flips(allene, allene, {a.GetIdx(): a.GetIdx() for a in allene.GetAtoms()}) == []
+
+
+def test_core_mapping_unmaps_flipped_amide(tmp_path):
+    """ejm_31 mapped atom by atom onto a copy whose acetamide is rotated to the other rotamer:
+    the acetyl oxygen and methyl leave the core; the N-H and the rest of the ligand stay."""
+    from rdkit import Chem
+    from rdkit.Chem import rdMolTransforms
+
+    lig = read_ligand_parameters("ejm_31", RES)
+    mol = Chem.MolFromMolFile(str(RES / "ejm_31.sdf"), removeHs=False)
+    methyl, carbonyl, _, nitrogen, aryl = mol.GetSubstructMatch(Chem.MolFromSmarts("[CH3]C(=O)[NH]c"))
+    conf = mol.GetConformer()
+    turned = rdMolTransforms.GetDihedralDeg(conf, methyl, carbonyl, nitrogen, aryl) + 180.0
+    rdMolTransforms.SetDihedralDeg(conf, aryl, nitrogen, carbonyl, methyl, turned)
+    Chem.MolToMolFile(mol, str(tmp_path / "rotamer.sdf"))
+
+    identity = {i: i for i in range(lig.n_atoms)}
+    same = hybrid_core_mapping(lig, lig, RES / "ejm_31.sdf", RES / "ejm_31.sdf", mapping=identity)
+    assert same == identity
+    mapping = hybrid_core_mapping(lig, lig, RES / "ejm_31.sdf", tmp_path / "rotamer.sdf", mapping=identity)
+    acetyl = {
+        methyl,
+        *(n.GetIdx() for n in mol.GetAtomWithIdx(carbonyl).GetNeighbors() if n.GetSymbol() == "O"),
+    }
+    acetyl |= {n.GetIdx() for n in mol.GetAtomWithIdx(methyl).GetNeighbors() if n.GetSymbol() == "H"}
+    assert set(identity) - set(mapping) == acetyl
+
+
+@pytest.mark.parametrize("edge", EDGES)
+def test_test_edges_have_no_planar_flips(hybrids, edge):
+    from QligFEP.hybrid_mapping import load_sdf
+
+    a, b, _ = edge
+    mol_a, mol_b = load_sdf(RES / f"{a}.sdf"), load_sdf(RES / f"{b}.sdf")
+    assert planar_torsion_flips(mol_a, mol_b, hybrids[edge].mapping) == []
 
 
 @pytest.mark.slow
