@@ -67,6 +67,15 @@ COUNTER_WATER_RESNAME = "CWT"
 PRODUCTION_CLEANUP = ("en", "re", "dualtop.top")
 
 
+def complementary_lambda(lmbda: str) -> str:
+    """Weight of the second state for a first-state weight: the two must sum to one.
+
+    The schedule is not symmetric about 0.5 for every sampling scheme, so the second weight
+    cannot be read from the mirrored position of the list.
+    """
+    return f"{abs(1.0 - float(lmbda)):.3f}"
+
+
 def lrf_required_for_edge(same_charge: "bool | None") -> bool:
     """Whether this edge must run with LRF on.
 
@@ -1257,6 +1266,13 @@ class QligFEP:
         file_list2 = []
         file_list3 = []
 
+        if "0.500" not in lambdas:
+            raise ValueError(
+                "start='0.5' needs a lambda schedule with a window at 0.500; "
+                f"got {', '.join(lambdas)}. Use sigmoidal or linear sampling with an even "
+                "number of windows, or start from an endpoint."
+            )
+
         # Split lambdas into forward and reverse from center
         lambda_1 = []
         lambda_2 = []
@@ -1293,13 +1309,8 @@ class QligFEP:
         for index, lambda_list in enumerate([lambda_1, lambda_2], start=1):
             filename_N = "md_0500_0500"
 
-            for filenr, _ in enumerate(lambda_list):
-                if index == 1:
-                    l1 = lambda_1[filenr]
-                    l2 = lambda_2[filenr]
-                else:
-                    l1 = lambda_2[filenr]
-                    l2 = lambda_1[filenr]
+            for l1 in lambda_list:
+                l2 = complementary_lambda(l1)
 
                 filename = f"md_{l1.replace('.', '')}_{l2.replace('.', '')}"
 
@@ -1343,7 +1354,6 @@ class QligFEP:
         """
         file_list2 = []
         file_list3 = []
-        total_lambda = len(lambdas)
 
         # Write initial md_1000_0000.inp
         content = render_md_input(
@@ -1363,15 +1373,13 @@ class QligFEP:
         file_list1.append("md_1000_0000.inp")
 
         filename_N = "md_1000_0000"
-        filenr = 0
 
         for lmbda in lambdas:
             if lmbda == "1.000":
                 continue
 
-            step_n = total_lambda - filenr - 2
             l1 = lmbda
-            l2 = lambdas[step_n]
+            l2 = complementary_lambda(l1)
 
             filename = f"md_{l1.replace('.', '')}_{l2.replace('.', '')}"
 
@@ -1391,7 +1399,6 @@ class QligFEP:
             filepath.write_text(content)
 
             filename_N = filename
-            filenr += 1
             file_list2.append(f"{filename}.inp")
 
         return file_list1, file_list2, file_list3
