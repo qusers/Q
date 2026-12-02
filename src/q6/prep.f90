@@ -2040,6 +2040,10 @@ subroutine makeimps
 
   do i = 1, nat_pro
     if(nconn(i) ==3) then
+      if(nimps >= max_imps) then
+        call too_many_impropers
+        return
+      end if
       nimps = nimps + 1
       if(i <= nat_solute) nimps_solute = nimps_solute + 1
       imp(nimps)%i = iconn(1, i)
@@ -2182,6 +2186,10 @@ subroutine makeimps_explicit
   do ires = 1, nres !loop over residues
     irc = res(ires)%irc
     do iimp = 1, lib(irc)%nimp !loop over improper defs
+      if(nimps >= max_imps) then
+        call too_many_impropers
+        return
+      end if
       nimps = nimps+1
       if(ires <= nres_solute) nimps_solute = nimps_solute + 1
       imp(nimps)%i = find_atom(ires, lib(irc)%imp(iimp)%i)
@@ -2198,6 +2206,17 @@ subroutine makeimps_explicit
   end do
 
 end subroutine makeimps_explicit
+
+
+subroutine too_many_impropers
+!!-------------------------------------------------------------------------------
+!!  subroutine **too_many_impropers**
+!!  report that the improper list is full and fail the topology
+!!-------------------------------------------------------------------------------
+  write(*, 100) max_imps
+  topo_ok = .false.
+100 format('>>>>> ERROR: More than ',i8,' impropers. The topology was not generated.')
+end subroutine too_many_impropers
 
 
 subroutine maketop

@@ -216,7 +216,9 @@ subroutine topo_set_max(max, max_lib, max_nbr)
   max_bonds       = 2*max
   max_angles      = 3*max
   max_tors        = 12*max
-  max_imps        = max
+  !up to three impropers per atom: libraries converted from SMIRNOFF force fields
+  !define each improper centre as three torsions
+  max_imps        = 3*max
 
   if(max_lib > MAX_SHRT) then
     write(*,*) 'ERROR: Cannot have larger libraries than ',MAX_SHRT,&
