@@ -320,6 +320,24 @@ def test_dummy_groups_partition_unique_atoms(hybrids):
                 assert g.angle_anchor is None or h.origin(g.angle_anchor) == "core"
 
 
+def test_dummy_groups_keep_an_anchor_angle(hybrids):
+    """A group with an angle anchor k keeps at least one angle i-j-k in its dummy state, so it
+    is not left spinning freely about its bond anchor j."""
+    for h in hybrids.values():
+        for g in h.dummy_groups:
+            if g.angle_anchor is None:
+                continue
+            kept = [
+                t
+                for t in h.terms["angle"]
+                if (t.p2 if g.side == "A" else t.p1) is not None
+                and t.atoms_s1[1] == g.bond_anchor
+                and g.angle_anchor in t.atoms_s1
+                and set(t.atoms_s1) & g.atoms
+            ]
+            assert kept, f"dummy group on atom {g.bond_anchor} has no angle to its angle anchor"
+
+
 @pytest.mark.slow
 @pytest.mark.integration
 def test_qligfep_cli_hybrid_water_leg(tmp_path):
