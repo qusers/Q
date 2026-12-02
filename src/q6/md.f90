@@ -6084,13 +6084,10 @@ subroutine md_run
     ! get potential energy and derivatives from FF
     call pot_energy
 
-    ! NEQ work integral. NOTE: the window (istep in [2, nsteps-2]) drops the first two
-    ! steps and the final step -- kept verbatim from the original NEQ engine; whether
-    ! this truncation is intentional (it shifts the BAR free energy) is unresolved.
+    ! NEQ work integral over every step, so the lambda increments add up to the whole
+    ! switch. (The original NEQ engine left out the first two steps and the last one.)
     if (.not. equilibrium_simulation) then
-      if (istep >= 2 .and. istep <= nsteps-2) then
-        work_accumulated = work_accumulated + dU_dlambda * dlambda
-      end if
+      work_accumulated = work_accumulated + dU_dlambda * dlambda
     end if
 
     if(nodeid .eq. 0) then
