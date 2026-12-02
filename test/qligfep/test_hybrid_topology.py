@@ -29,6 +29,7 @@ from QligFEP.hybrid_topology import (
     enumerate_torsions,
     read_ligand_parameters,
 )
+from QligFEP.provenance import BEGIN_MARKER
 
 RES = Path(__file__).parent / "resources" / "hybrid"
 # (ligand 1, ligand 2, allow core bond changes)
@@ -422,6 +423,26 @@ def test_core_mapping_unmaps_flipped_amide(tmp_path):
     assert set(identity) - set(mapping) == acetyl
 
 
+def test_ligand_files_with_provenance_header(tmp_path):
+    """Ligand .lib/.prm files written by QligFEP start with a ``*`` comment block."""
+    for ext in ("lib", "prm", "pdb"):
+        text = (RES / f"ejm_31.{ext}").read_text()
+        header = "" if ext == "pdb" else f"{BEGIN_MARKER}\n* Generated : by a test\n"
+        (tmp_path / f"ejm_31.{ext}").write_text(header + text)
+    stamped, plain = read_ligand_parameters("ejm_31", tmp_path), read_ligand_parameters("ejm_31", RES)
+    for attr in (
+        "atoms",
+        "bonds",
+        "impropers",
+        "vdw",
+        "bond_prm",
+        "angle_prm",
+        "torsion_prm",
+        "improper_prm",
+    ):
+        assert getattr(stamped, attr) == getattr(plain, attr)
+
+
 @pytest.mark.parametrize("edge", EDGES)
 def test_test_edges_have_no_planar_flips(hybrids, edge):
     from QligFEP.hybrid_mapping import load_sdf
@@ -482,6 +503,8 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path):
         restraint_method="heavyatom_p",
         windows=10,
         log="error",
+        minimize=False,
+        production=False,
         hybrid_topology=True,
         hybrid_max_distance=None,
         hybrid_bond_changes=False,
@@ -502,6 +525,8 @@ def test_qligfep_cli_hybrid_water_leg(tmp_path):
     record = json.loads((inp / "hybrid_mapping.json").read_text())
     assert (record["lig1"], record["lig2"]) == (lig1, lig2)
     assert record["dummy_groups"]
+    for generated in (inp / f"{lig1}_{lig2}_hybrid.lib", inp / f"AMBER14sb_{lig1}_{lig2}_merged.prm"):
+        assert generated.read_text().startswith(BEGIN_MARKER)
 
 
 @pytest.mark.parametrize(

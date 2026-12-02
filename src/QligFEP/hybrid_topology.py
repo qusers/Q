@@ -183,7 +183,7 @@ def _sections(path: Path) -> dict[str, list[str]]:
     current = None
     for raw in Path(path).read_text().splitlines():
         line = raw.split("!")[0].strip()
-        if not line:
+        if not line or line.startswith(("*", "#")):  # blank, or a comment such as the provenance header
             continue
         if line.startswith("[") and "]" in line:
             current = line[1 : line.index("]")].strip().lower()
@@ -815,9 +815,10 @@ class HybridWriter:
             blocks["improper"].append(f"{tnames(t.atoms_s1)}{fk:>10.3f}{phase:>10.1f}")
         return blocks
 
-    def write_merged_prm(self, ff_prm: str | Path, out_path: str | Path) -> None:
+    def write_merged_prm(self, ff_prm: str | Path, out_path: str | Path, header: str = "") -> None:
         """Copy the force-field .prm and insert the hybrid ligand blocks at the
-        ``! Ligand ... parameters`` markers, like :meth:`QligFEP.change_prm`."""
+        ``! Ligand ... parameters`` markers, like :meth:`QligFEP.change_prm`. ``header`` (a
+        comment block ending in a newline) is written first."""
         blocks = self.prm_blocks()
         markers = {
             "! Ligand vdW parameters": "vdw",
@@ -832,7 +833,7 @@ class HybridWriter:
             key = markers.get(line.strip())
             if key:
                 out.extend(blocks[key])
-        Path(out_path).write_text("\n".join(out) + "\n")
+        Path(out_path).write_text(header + "\n".join(out) + "\n")
 
     def fep_vdw_lines(self) -> list[str]:
         """``[atom_types]`` lines (Q FEP column order) for every type used in the FEP file."""

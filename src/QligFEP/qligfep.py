@@ -626,8 +626,22 @@ class QligFEP:
         writer.check_type_clashes(self.prm_file)
         logger.info(hybrid.summary())
 
-        (writedir / self.hybrid_lib_fname).write_text(writer.lib_text())
-        writer.write_merged_prm(self.prm_file, writedir / f"{self.FF}_{self.lig1}_{self.lig2}_merged.prm")
+        generator = "QligFEP.qligfep.QligFEP.setup_hybrid_topology"
+        lib_header = provenance_header(
+            generator,
+            details={"Purpose": f"hybrid topology of {self.lig1} -> {self.lig2}", "Force field": self.FF},
+        )
+        (writedir / self.hybrid_lib_fname).write_text(lib_header + writer.lib_text())
+        writer.write_merged_prm(
+            self.prm_file,
+            writedir / f"{self.FF}_{self.lig1}_{self.lig2}_merged.prm",
+            header=provenance_header(
+                generator,
+                details={
+                    "Purpose": f"{self.FF} merged with the hybrid parameters of {self.lig1} and {self.lig2}",
+                },
+            ),
+        )
         self._write_hybrid_pdb(writedir, writer)
         (writedir / "hybrid_mapping.json").write_text(
             json.dumps(self._hybrid_mapping_record(hybrid), indent=2)
