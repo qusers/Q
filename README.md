@@ -52,7 +52,7 @@ then create the project environment:
 ```bash
 micromamba create -n qligfep_new python=3.11
 micromamba activate qligfep_new
-micromamba install gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 michellab::fkcombu konnektor -c conda-forge --yes
+micromamba install gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 michellab::fkcombu konnektor -c conda-forge --yes
 ```
 
 After activating the environment, [clone the repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository), enter the `Q` directory with `cd Q/`, and install the `QligFEP` Python package. This package contains both the QligFEP and QresFEP workflows:
@@ -66,7 +66,7 @@ The `qprep` Fortran binary will be automatically compiled during installation.
 <summary>To install everything in one line...</summary>
 
 ```bash
-micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 michellab::fkcombu konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install -e .
+micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 michellab::fkcombu konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install -e .
 ```
 </details>
 
@@ -75,7 +75,7 @@ micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17
 As on Linux, [clone the repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository), enter the `Q` directory with `cd Q/`, create the environment, and install QligFEP:
 
 ``` bash
-micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 davidararipe::kcombu_bss konnektor -c conda-forge --yes
+micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 davidararipe::kcombu_bss konnektor -c conda-forge --yes
 micromamba activate qligfep_new
 python -m pip install joblib scipy tqdm
 python -m pip install -e .
@@ -87,7 +87,7 @@ The `qprep` Fortran binary will be automatically compiled during installation.
 <summary>To install everything in one line...</summary>
 
 ```bash
-micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.0.1 davidararipe::kcombu_bss konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install joblib scipy tqdm && python -m pip install -e .
+micromamba create -n qligfep_new python=3.11 gfortran=11.3.0 openff-toolkit=0.17.1 "openff-utilities>=0.1.12" openff-forcefields=2026.01.0 openmm=8.1.1 openff-nagl=0.5.4 openff-nagl-models=2025.9.0 lomap2 kartograf=1.2.0 davidararipe::kcombu_bss konnektor -c conda-forge --yes && micromamba activate qligfep_new && python -m pip install joblib scipy tqdm && python -m pip install -e .
 ```
 </details>
 
@@ -305,6 +305,60 @@ non-equilibrium mode when its input contains a `[lambda_scaling]` section. The
 See the [Tyk2 NEQ² tutorial](/tutorials/Tyk2/neq2/README.md) for the complete
 workflow.
 
+### Hybrid topologies
+
+By default QligFEP builds a **dual topology**: both ligands are present in full
+(`LIG` and `LID`), every atom of one ligand is a dummy in the other state, and
+distance restraints keep the two copies together. Pass `--hybrid-topology` to
+`qligfep` or `setupFEP` to build a **hybrid (single-residue) topology** instead.
+Atoms mapped between the two ligands form a shared core whose atom types and
+charges change between the states (`C  C` instead of `C  DUM` in the FEP file).
+Only unmapped atoms become dummies, so no inter-ligand distance restraints are
+needed.
+
+The core comes from a Kartograf mapping of the two ligand poses (atoms within
+1.2 Å, partial rings allowed, chirality inversions rejected). The unique atoms
+of each ligand are split into dummy groups, and each group hangs from one core
+anchor atom. In the state where a group is a dummy, only the bonds, angles and
+impropers inside the group plus its anchor, and the angles to one core neighbor
+of the anchor, are kept. All proper torsions of dummy atoms are switched off.
+
+```bash
+qligfep -l1 ejm_31 -l2 ejm_42 -FF AMBER14sb -s water -c LOCAL --hybrid-topology
+```
+
+Hybrid topologies need `kartograf>=1.2.0` (the installation commands above install it;
+update older environments with `micromamba install -c conda-forge "kartograf>=1.2.0"`)
+and the ligand `.sdf` files next to the `.lib`, `.prm` and `.pdb` files. The
+atom mapping and the dummy groups are written to
+`inputfiles/hybrid_mapping.json`. The core is restricted as follows:
+
+- hydrogens map only onto hydrogens;
+- the core keeps the same bonds in both ligands;
+- a hydrogen whose X–H bond length changes is unmapped, because SHAKE lengths
+  are fixed for each run.
+
+Use `--hybrid-max-distance` to change the 1.2 Å mapping distance.
+
+Add `--hybrid-bond-changes` to keep core atoms whose heavy-atom bonds differ
+between the ligands, for example an isopropyl → cyclopropyl ring closure. Each
+such bond is on only in its own state (`0 1` in `[change_bonds]`). Core pairs
+that are 1-2/1-3 in one state but would interact in the other are excluded in
+both states, so they never meet at bonded distance. This is off by default. The
+changed bonds are listed in `hybrid_mapping.json`.
+
+Q mixes the two end-state energies linearly, so only the end states are defined
+by the hybrid topology; Q's softcore handles the atoms that appear and
+disappear. Charge-changing edges are not yet supported in hybrid mode unless
+`--charge-method none` is used.
+
+The dummy-group scheme is the one used by the single topology of
+[timemachine](https://github.com/proteneer/timemachine) (Relay Therapeutics),
+which we gratefully acknowledge. QligFEP's implementation was written
+independently for Q and shares no code with timemachine; Q is not affiliated
+with or endorsed by that project. Please credit timemachine as well when you
+publish results obtained with a hybrid topology.
+
 # 📊 Benchmarking
 
 Use the [QligFEP benchmarking repository](https://github.com/qusers/qligfepv2-BenchmarkExperiments)
@@ -332,6 +386,7 @@ To cite the latest version of QligFEP, cite:
 - [QligFEP](https://doi.org/10.1186/s13321-019-0348-5)
 - [QresFEP](https://doi.org/10.1021/acs.jctc.9b00538)
 - [QresFEP-2](https://doi.org/10.1038/s42004-025-01771-0)
+- Hybrid topologies (`--hybrid-topology`): the dummy-atom scheme of [timemachine](https://github.com/proteneer/timemachine)
 
 # ⏩ Q-GPU
 
