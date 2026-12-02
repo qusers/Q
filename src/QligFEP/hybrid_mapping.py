@@ -17,17 +17,16 @@ be mapped in part. It is then reduced until it satisfies what the hybrid needs:
   isomer or amide rotamer. The offending substituent is unmapped: it is then a dummy in one
   state and a separate atom in the other.
 
-Mappings with fewer than four mapped heavy atoms, or that turn a single bond into a triple
-bond, are rejected.
+Mappings with fewer than four mapped heavy atoms are rejected.
 
 Acknowledgement
     Rejecting chirality inversions and cis/trans flips in the core follows timemachine
     (https://github.com/proteneer/timemachine, Relay Therapeutics), whose flip rule covers
-    double and aromatic bonds and amides with a carbon on the carbonyl; unmapping hydrogens with
-    a changing constrained bond and the two rejection rules follow OpenFE's relative hybrid
-    topology protocol (https://github.com/OpenFreeEnergy/openfe). The mapping itself is
-    computed by Kartograf (https://github.com/OpenFreeEnergy/kartograf). The code in this
-    module was written for Q.
+    double and aromatic bonds and amides with a carbon on the carbonyl. Unmapping hydrogens with
+    a changing constrained bond is required by Q's constraints; OpenFE
+    (https://github.com/OpenFreeEnergy/openfe) applies the same rule, and its minimum of four
+    mapped heavy atoms is used here. The mapping itself is computed by Kartograf
+    (https://github.com/OpenFreeEnergy/kartograf). The code in this module was written for Q.
 """
 
 from __future__ import annotations
@@ -196,21 +195,6 @@ def demap_changing_hydrogen_bonds(lig_a, lig_b, mapping, tolerance: float = 1e-3
             )
             del mapping[i]
     return mapping
-
-
-def check_single_triple_bonds(mol_a: Chem.Mol, mol_b: Chem.Mol, mapping) -> None:
-    """Reject mappings in which a core bond is single in one ligand and triple in the other."""
-    single_triple = {Chem.BondType.SINGLE, Chem.BondType.TRIPLE}
-    for i, k in itertools.combinations(sorted(mapping), 2):
-        bond_a = mol_a.GetBondBetweenAtoms(i, k)
-        bond_b = mol_b.GetBondBetweenAtoms(mapping[i], mapping[k])
-        if bond_a is None or bond_b is None:
-            continue
-        if {bond_a.GetBondType(), bond_b.GetBondType()} == single_triple:
-            raise ValueError(
-                f"Mapping turns a single bond into a triple bond (atoms {i + 1}-{k + 1}); the bonded terms "
-                "of the dummy atoms cannot accommodate it"
-            )
 
 
 def check_min_mapped_heavy_atoms(lig_a, lig_b, mapping) -> None:
@@ -406,7 +390,6 @@ def hybrid_core_mapping(
             for x in drop:
                 mapping.pop(x, None)
     check_min_mapped_heavy_atoms(lig_a, lig_b, mapping)
-    check_single_triple_bonds(mol_a, mol_b, mapping)
     logger.info(
         f"Hybrid core: {len(mapping)} mapped atoms ({n_initial} proposed by Kartograf) between "
         f"{lig_a.name} ({lig_a.n_atoms} atoms) and {lig_b.name} ({lig_b.n_atoms} atoms)"
