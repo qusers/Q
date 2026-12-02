@@ -37,9 +37,6 @@ __global__ void nonbonded_kernel(
     // ---- topology scalars (passed by value) ----
     real_t coulomb_constant,  // ctx.topo.coulomb_constant
     int vdw_rule,
-    const real_t* atom_softcore,
-    GapsysKernelParams sc_params,
-    foreign_targets_t foreign,
     RestScale rest,
     bool energy_step,
 
@@ -72,7 +69,7 @@ __global__ void nonbonded_kernel(
     y_idx = y_idx < sz ? y_idx : -1;
 
     nonbonded_force_calculation(x_idx, y_idx, active_mask, base_x, base_y, n_states,
-                                atom_idx, category, q_state, atom_lambdas, atom_charge, atom_vdw, coulomb_constant, vdw_rule, atom_softcore, sc_params, foreign, rest, energy_step, cx, cy, cz, dvelocities, e);
+                                atom_idx, category, q_state, atom_lambdas, atom_charge, atom_vdw, coulomb_constant, vdw_rule, rest, energy_step, cx, cy, cz, dvelocities, e);
 }
 
 }  // namespace
@@ -89,6 +86,16 @@ void CudaNonbondedForce::init_backend(Context& ctx) {
         lrf_ = std::make_unique<CudaLrfForce>();
         lrf_->init(ctx, data_);
     }
+
+    soft_.reset();
+    if (data_.softcore.method != SC_NONE) {
+        auto soft = std::make_unique<CudaSoftcorePairs>();
+        soft->init(ctx, data_);
+        if (soft->enabled()) {
+            if (lrf_) lrf_->enable_soft_tile_map(soft->q_cluster_begin(), soft->q_cluster_end());
+            soft_ = std::move(soft);
+        }
+    }
 }
 
 void CudaNonbondedForce::calc_all_direct_pairs(Context& ctx) {
@@ -103,7 +110,7 @@ void CudaNonbondedForce::calc_all_direct_pairs(Context& ctx) {
     nonbonded_kernel<<<grid, thread_num>>>(n_atom, ctx.n_lambdas(),
                                            data_.atom_idx->gpu_data_p, data_.category->gpu_data_p, data_.q_state->gpu_data_p,
                                            data_.atom_lambdas->gpu_data_p, data_.atom_charge->gpu_data_p, data_.atom_vdw->gpu_data_p,
-                                           data_.pair_masks->gpu_data_p, ctx.topo.coulomb_constant, ctx.topo.vdw_rule, data_.atom_softcore->gpu_data_p, data_.softcore, ctx.foreign_targets, ctx.rest_scale, ctx.energy_step,
+                                           data_.pair_masks->gpu_data_p, ctx.topo.coulomb_constant, ctx.topo.vdw_rule, ctx.rest_scale, ctx.energy_step,
                                            coord_x_->gpu_data_p, coord_y_->gpu_data_p, coord_z_->gpu_data_p, ctx.dvelocities->gpu_data_p, ctx.energy.device());
 }
 
@@ -122,10 +129,18 @@ void CudaNonbondedForce::calc(Context& ctx) {
         size);
 
     check_cuda(cudaGetLastError());
+    const NonbondedCoordinates coords{coord_x_->gpu_data_p, coord_y_->gpu_data_p, coord_z_->gpu_data_p};
 
     if (lrf_) {
-        lrf_->calc(ctx, {coord_x_->gpu_data_p, coord_y_->gpu_data_p, coord_z_->gpu_data_p});
+        lrf_->update_lists(ctx, coords);
+        const SoftMaskView view = soft_ ? lrf_->soft_mask_view() : SoftMaskView{};
+        if (soft_) soft_->mark(ctx, coords, view);
+        lrf_->calc(ctx, coords);
+        if (soft_) soft_->calc(ctx, coords, view);
     } else {
+        const SoftMaskView view{data_.pair_masks->gpu_data_p, nullptr, data_.n_cluster, 0};
+        if (soft_) soft_->mark(ctx, coords, view);
         calc_all_direct_pairs(ctx);
+        if (soft_) soft_->calc(ctx, coords, view);
     }
 }

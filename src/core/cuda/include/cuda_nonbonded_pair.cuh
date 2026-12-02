@@ -20,12 +20,7 @@ __device__ void compute_pair(
     /// atom2
     real_t atom2_charge, const vdw_atom_param_t& atom2_vdw, real_t atom2_lambda, const real_t3& atom2_coord,
     // scalars
-    real_t coulomb_constant, int vdw_rule,
-    // soft-core: soft_tile is false when neither tile holds Q atoms
-    bool soft_tile, const GapsysKernelParams& sc_params, real_t atom1_sc, real_t atom2_sc,
-    // foreign work: tile_state is the FEP state of the tile's Q atoms
-    const foreign_targets_t& foreign, bool energy_step, int tile_state, int n_states, energy_accum_t* e,
-    real_t pair_rest, int n_q,
+    real_t coulomb_constant, int vdw_rule, real_t pair_rest,
     // output
     real_t3& atom1_force, real_t3& atom2_force,
     real_t& e_coul, real_t& e_vdw) {
@@ -41,30 +36,6 @@ __device__ void compute_pair(
 
     real_t2 el = calc_electrostatic(qij, coulomb_constant, inv_dis);
     real_t2 vdw = calc_vdw(pair, inv_dis);
-
-    if (soft_tile) {
-        const real_t sc = max(atom1_sc, atom2_sc);  // < 0: neither atom has soft-core
-        if (sc >= 0) {
-            const real_t sigma = softcore_pair_sigma(vdw_rule, atom1_vdw.aii_normal, atom1_vdw.bii_normal, atom2_vdw.aii_normal, atom2_vdw.bii_normal);
-            const real_t dis = sqrt(dis2);
-            const real_t2 el_hard = el, vdw_hard = vdw;
-            if (sc > 0) apply_gapsys(sc_params, sc, sigma, qij, coulomb_constant, pair, dis, el, vdw);
-            // At r = 0 a soft pair has a finite energy and no force direction.
-            if (!(dis2 > 0)) inv_dis = 0;
-
-            if (energy_step && dis2 > 0) {
-                for (int k = 0; k < foreign.n; k++) {
-                    const real_t target_sc = static_cast<real_t>(foreign.sc[k][tile_state]);
-                    real_t2 el_target = el_hard, vdw_target = vdw_hard;
-                    apply_gapsys(sc_params, target_sc, sigma, qij, coulomb_constant, pair, dis, el_target, vdw_target);
-                    const real_t diff = (el_target.x - el.x) + (vdw_target.x - vdw.x);
-                    if (diff != 0) {
-                        atomic_add_energy(&e[EnergyBuffer::foreign_index(n_states, k)], static_cast<real_t>(foreign.shape_weight(k, tile_state, n_q)) * diff);
-                    }
-                }
-            }
-        }
-    }
 
     real_t lambda = min(atom1_lambda, atom2_lambda) * pair_rest;
 
@@ -82,7 +53,7 @@ __device__ void compute_pair(
     e_vdw += vdw.x;
 }
 
-__device__ void shuffle(int& atom, real_t& atom_charge, vdw_atom_param_t& atom_vdw, real_t& atom_lambda, real_t3& atom_force, real_t3& atom_coord, real_t& atom_sc, bool soft_tile) {
+__device__ void shuffle(int& atom, real_t& atom_charge, vdw_atom_param_t& atom_vdw, real_t& atom_lambda, real_t3& atom_force, real_t3& atom_coord) {
     constexpr unsigned FULL_MASK = 0xFFFFFFFF;
     int src = ((threadIdx.x & 31) + 1) & 31;
     atom = __shfl_sync(FULL_MASK, atom, src);
@@ -98,7 +69,6 @@ __device__ void shuffle(int& atom, real_t& atom_charge, vdw_atom_param_t& atom_v
     atom_coord.x = __shfl_sync(FULL_MASK, atom_coord.x, src);
     atom_coord.y = __shfl_sync(FULL_MASK, atom_coord.y, src);
     atom_coord.z = __shfl_sync(FULL_MASK, atom_coord.z, src);
-    if (soft_tile) atom_sc = __shfl_sync(FULL_MASK, atom_sc, src);
 }
 
 __device__ void nonbonded_force_calculation(
@@ -121,9 +91,6 @@ __device__ void nonbonded_force_calculation(
     // ---- topology scalars (passed by value) ----
     real_t coulomb_constant,  // ctx.topo.coulomb_constant
     int vdw_rule,
-    const real_t* atom_softcore,
-    GapsysKernelParams sc_params,
-    foreign_targets_t foreign,
     RestScale rest,
     bool energy_step,
 
@@ -153,14 +120,8 @@ __device__ void nonbonded_force_calculation(
 
     // A cluster holds atoms of one category, so the first slot tells whether a tile has Q atoms.
     const uint8_t q_category = static_cast<uint8_t>(AtomCategory::Q);
-    const bool q_x = category[base_x] == q_category;
-    const bool q_y = category[base_y] == q_category;
-    const bool soft_tile = (sc_params.method != SC_NONE) && (q_x || q_y);
-    int n_q = static_cast<int>(q_x) + static_cast<int>(q_y);
+    const int n_q = static_cast<int>(category[base_x] == q_category) + static_cast<int>(category[base_y] == q_category);
     const real_t pair_rest = static_cast<real_t>(rest.pair(n_q));
-    const real_t atom1_sc = (soft_tile && atom1 != -1) ? atom_softcore[x_idx] : -1;
-    real_t atom2_sc = (soft_tile && atom2 != -1) ? atom_softcore[y_idx] : -1;
-    const int tile_state = category[base_x] == q_category ? q_state[base_x] : q_state[base_y];
 
     real_t local_e_coul = 0, local_e_vdw = 0;
     int y_lane = lane;
@@ -170,14 +131,11 @@ __device__ void nonbonded_force_calculation(
         if (mask_enabled) {
             compute_pair(atom1_charge, atom1_vdw, atom1_lambda, atom1_coord,
                          atom2_charge, atom2_vdw, atom2_lambda, atom2_coord,
-                         coulomb_constant, vdw_rule,
-                         soft_tile, sc_params, atom1_sc, atom2_sc,
-                         foreign, energy_step, tile_state, n_states, e,
-                         pair_rest, n_q,
+                         coulomb_constant, vdw_rule, pair_rest,
                          atom1_force, atom2_force,
                          local_e_coul, local_e_vdw);
         }
-        shuffle(atom2, atom2_charge, atom2_vdw, atom2_lambda, atom2_force, atom2_coord, atom2_sc, soft_tile);
+        shuffle(atom2, atom2_charge, atom2_vdw, atom2_lambda, atom2_force, atom2_coord);
         y_lane = (y_lane + 1) & 31;
     }
 
