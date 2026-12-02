@@ -38,7 +38,8 @@ neq_reps=NEQ_REPS
 temperatures=(TEMP_VAR)
 seeds=(RANDOM_SEEDS)
 runs=${#seeds[@]}
-workdir="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
+# The FEP directory: FEP_submit.sh submits from there.
+workdir="${SLURM_SUBMIT_DIR:-$PWD}"
 inputfiles=$workdir/inputfiles
 fepfile=FEPS
 ncores=$SLURM_NTASKS
