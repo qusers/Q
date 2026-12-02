@@ -341,6 +341,45 @@ def parse_arguments(program: str) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "-ht",
+        "--hybrid-topology",
+        dest="hybrid_topology",
+        action="store_true",
+        default=False,
+        help=(
+            "Build a hybrid (single-residue) topology instead of the default dual topology. Mapped "
+            "atoms are shared and change atom type/charge between states (e.g. `C  C` instead of "
+            "`C  DUM` in the FEP file); only unmapped atoms become dummies, and no inter-ligand "
+            "distance restraints are needed. Each group of dummy atoms hangs from a single core "
+            "anchor atom and its torsions are switched off. Requires the ligand .sdf files and "
+            "kartograf>=1.2.0."
+        ),
+    )
+    parser.add_argument(
+        "-hmd",
+        "--hybrid-max-distance",
+        dest="hybrid_max_distance",
+        type=float,
+        default=None,
+        help=(
+            "Hybrid topology only: maximum distance (A) between atoms mapped into the shared core. "
+            "Defaults to 1.2."
+        ),
+    )
+    parser.add_argument(
+        "-hbc",
+        "--hybrid-bond-changes",
+        dest="hybrid_bond_changes",
+        action="store_true",
+        default=False,
+        help=(
+            "Hybrid topology only: allow core atoms whose heavy-atom bonds differ between the ligands "
+            "(e.g. isopropyl -> cyclopropyl ring closure). Each such bond is switched on only in its own "
+            "state, and core pairs that are 1-2/1-3 in one state but would interact in the other are "
+            "excluded in both states. Off by default."
+        ),
+    )
+    parser.add_argument(
         "-cm",
         "--charge-method",
         dest="charge_method",
