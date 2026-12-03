@@ -226,6 +226,24 @@ void Context::init_masses(const ParseResult& parsed) {
         const double target = md.hmr_target_mass;
         int repartitioned_hydrogens = 0;
 
+        // In which FEP state is each atom real? bit 0 = state 1, bit 1 = state 2.
+        // A hybrid topology marks an atom that exists in one state only with a [softcore]
+        // flag in that state; every other atom is real in both.
+        std::vector<int> real_in(n_atoms, 3);
+        const size_t nqat = parsed.q_atoms.size();
+        if (nqat > 0 && parsed.q_softcores.size() == 2 * nqat) {
+            for (size_t q = 0; q < nqat; q++) {
+                const bool flag1 = std::fabs(parsed.q_softcores[q].s) > 1e-6;
+                const bool flag2 = std::fabs(parsed.q_softcores[q + nqat].s) > 1e-6;
+                if (flag1 != flag2) {
+                    real_in[parsed.q_atoms[q]] = flag1 ? 1 : 2;
+                }
+            }
+        }
+
+        // Mass each heavy atom would give to its hydrogens in state 1, in state 2, and to all of them.
+        std::vector<std::array<double, 3>> given(n_atoms, {0.0, 0.0, 0.0});
+
         for (const bond_t& bond : parsed.bonds) {
             const int i = bond.ai - 1;
             const int j = bond.aj - 1;
@@ -247,14 +265,29 @@ void Context::init_masses(const ParseResult& parsed) {
                 fatal("HMR hydrogen " + std::to_string(hydrogen + 1) + " is bonded to multiple heavy atoms");
             }
             hydrogen_parent[hydrogen] = parent;
-            const double old_mass = atom_masses[hydrogen];
-            const double delta = old_mass - target;
+            const double needed = target - atom_masses[hydrogen];
 
             atom_masses[hydrogen] = target;
-            atom_masses[parent] += delta;
+            if (real_in[hydrogen] & 1) given[parent][0] += needed;
+            if (real_in[hydrogen] & 2) given[parent][1] += needed;
+            given[parent][2] += needed;
             repartitioned_hydrogens++;
         }
-        printf("HMR enabled! Target hydrogen mass: 3.024 amu. Repartitioned solute hydrogens: %d\n", repartitioned_hydrogens);
+
+        // A heavy atom gets the mass it would have in the state where it is heavier, so
+        // hydrogens that exist in one state only do not make it too light for the other.
+        int kept_heavier = 0;
+        for (int i = 0; i < n_atoms_solute; i++) {
+            const double give = std::min(given[i][0], given[i][1]);
+            if (given[i][2] - give > 1e-9) {
+                kept_heavier++;
+                printf("HMR: atom %d carries hydrogens of one FEP state only; mass %.3f instead of %.3f\n", i + 1,
+                       atom_masses[i] - give, atom_masses[i] - given[i][2]);
+            }
+            atom_masses[i] -= give;
+        }
+        printf("HMR enabled! Target hydrogen mass: %.3f amu. Repartitioned solute hydrogens: %d. Heavy atoms kept heavier: %d\n",
+               target, repartitioned_hydrogens, kept_heavier);
     }
     masses = HostDeviceBuffer<double>::from_vector(atom_masses, command_info.requested_gpu);
 }
