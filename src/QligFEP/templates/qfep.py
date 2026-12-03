@@ -18,27 +18,29 @@ def calculate_kT(temperature: float) -> str:
     return f"{k * temperature:.3f}"
 
 
-def format_energy_files(lambdas: list[str]) -> list[str]:
-    """Generate energy filenames from lambda values.
+def complementary_lambda(lmbda: str) -> str:
+    """Weight of the second state for a first-state weight: the two must sum to one.
 
-    Converts lambda values to corresponding energy file names using the
-    pattern md_{lambda1}_{lambda2}.en where lambda values run forward
-    and backward through the list.
+    The schedule is not symmetric about 0.5 for every sampling scheme, so the second weight
+    cannot be read from the mirrored position of the list.
+    """
+    return f"{abs(1.0 - float(lmbda)):.3f}"
+
+
+def format_energy_files(lambdas: list[str]) -> list[str]:
+    """Energy file names of the windows, ``md_{lambda1}_{lambda2}.en``, in the order given.
+
+    They are the names of the md inputs: the second weight is the complement of the first.
 
     Args:
-        lambdas: List of lambda values as strings (e.g., ["1.000", "0.500", "0.000"])
+        lambdas: First-state weights as strings (e.g., ["1.000", "0.500", "0.000"])
 
     Returns:
         List of energy filenames (e.g., ["md_1000_0000.en", "md_0500_0500.en", ...])
     """
-    filenames = []
-    total = len(lambdas)
-    for i in range(total):
-        j = -(i + 1)  # Reverse index
-        lambda1 = lambdas[i].replace(".", "")
-        lambda2 = lambdas[j].replace(".", "")
-        filenames.append(f"md_{lambda1}_{lambda2}.en")
-    return filenames
+    return [
+        f"md_{lmbda.replace('.', '')}_{complementary_lambda(lmbda).replace('.', '')}.en" for lmbda in lambdas
+    ]
 
 
 def render_qfep_input(

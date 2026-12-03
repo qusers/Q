@@ -1,7 +1,10 @@
 #! /bin/bash
 
-workdir="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
-echo $wrkdir
+# Submit from the FEP directory, wherever this script is called from: the job script
+# takes its submission directory as the place of inputfiles/ and the FEP folders.
+workdir="$( cd -P "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+echo "$workdir"
+cd "$workdir" || exit 1
 inputfiles=$workdir/inputfiles
 submitfile=$inputfiles/RUNFILE
 

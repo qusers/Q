@@ -392,7 +392,7 @@ subroutine topo_reallocate(oldatoms, atoms, waters)
   integer                          :: oldbonds, bonds
   integer                          :: oldangles, angles
   real, allocatable                :: r4temp(:)
-  integer(1), allocatable          :: i1temp(:)
+  integer(tiny), allocatable       :: i1temp(:)
   type(BOND_TYPE), allocatable     :: bndtemp(:)
   type(ANG_TYPE), allocatable      :: angtemp(:)
 

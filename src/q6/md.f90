@@ -152,8 +152,7 @@ module md
   logical                   :: use_LRF
   integer                   :: NBcycle
   real(8)                   :: Rcpp, Rcww, Rcpw, Rcq, RcLRF
-  integer, parameter        :: max_atyp = 255
-  integer                   :: ljcod(max_atyp,max_atyp)
+  integer, allocatable      :: ljcod(:,:)   ! (natyps,natyps)
 
 
   ! --- Output control parameters
@@ -681,6 +680,7 @@ subroutine md_deallocate
   deallocate (d, stat=alloc_status)
   deallocate (winv, stat=alloc_status)
   deallocate (iqatom, stat=alloc_status)
+  deallocate (ljcod, stat=alloc_status)
 
   ! nonbond lists
   deallocate(nbpp, nbpw, nbww, nbqq, nbqp, nbqw, qconn, stat=alloc_status)
@@ -2461,6 +2461,10 @@ subroutine init_nodes
   if (ierr .ne. 0) call die('init_nodes/MPI_Bcast iqatom')
 
   !Broadcast ljcod
+  if (nodeid .ne. 0) then
+    allocate(ljcod(natyps,natyps), stat=alloc_status)
+    call check_alloc('LJ code matrix')
+  end if
   call MPI_Bcast(ljcod, size(ljcod), MPI_INTEGER, 0, MPI_COMM_WORLD, ierr)
   if (ierr .ne. 0) call die('init_nodes/MPI_Bcast ljcod')
 
@@ -6080,13 +6084,10 @@ subroutine md_run
     ! get potential energy and derivatives from FF
     call pot_energy
 
-    ! NEQ work integral. NOTE: the window (istep in [2, nsteps-2]) drops the first two
-    ! steps and the final step -- kept verbatim from the original NEQ engine; whether
-    ! this truncation is intentional (it shifts the BAR free energy) is unresolved.
+    ! NEQ work integral over every step, so the lambda increments add up to the whole
+    ! switch. (The original NEQ engine left out the first two steps and the last one.)
     if (.not. equilibrium_simulation) then
-      if (istep >= 2 .and. istep <= nsteps-2) then
-        work_accumulated = work_accumulated + dU_dlambda * dlambda
-      end if
+      work_accumulated = work_accumulated + dU_dlambda * dlambda
     end if
 
     if(nodeid .eq. 0) then
@@ -17906,6 +17907,9 @@ subroutine topology
   torlib(1:ntorcod)%deltor = deg2rad*torlib(1:ntorcod)%deltor
   implib(1:nimpcod)%imp0 = deg2rad*implib(1:nimpcod)%imp0
 
+  if (allocated(ljcod)) deallocate(ljcod)
+  allocate(ljcod(natyps,natyps), stat=alloc_status)
+  call check_alloc('LJ code matrix')
   ljcod(:,:) = 1
   do i=1,nlj2
     ljcod(lj2(i)%i, lj2(i)%j) = 2

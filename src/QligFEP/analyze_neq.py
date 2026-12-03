@@ -201,23 +201,25 @@ def _bracket_root(func, x0: float = 0.0, step: float = 1.0, max_expand: int = 10
 def bar_delta_f(work_forward, work_reverse, beta: float = 1.0) -> float:
     """Bennett Acceptance Ratio estimate of the free energy difference.
 
-    Solves sum_i 1/(1+exp(beta*(Wf_i - dF))) = sum_j 1/(1+exp(beta*(Wr_j + dF))) for dF.
-    The work arrays are the switching works of the forward and reverse processes, in the
-    energy units matching ``beta`` (see ``beta_from_units``).
+    Solves sum_i 1/(1+exp(beta*(Wf_i - dF) + M)) = sum_j 1/(1+exp(beta*(Wr_j + dF) - M))
+    for dF, with M = ln(n_F/n_R). The work arrays are the switching works of the forward and
+    reverse processes, in the energy units matching ``beta`` (see ``beta_from_units``).
 
-    This equal-weight form (no ln(n_F/n_R) sample-count term) matches the reference NEQ2
-    implementation. It is exact when the forward and reverse counts are balanced -- which they
-    are up to the handful of switches that fail per leg -- and keeps the estimate consistent
-    with the published values.
+    M vanishes when both directions have the same number of switches, where this is the
+    equal-weight form of the reference NEQ2 implementation. Switches that fail leave the
+    counts unbalanced, and without M the estimate is then biased towards the direction with
+    more samples.
     """
     wf = np.asarray(work_forward, dtype=float)
     wr = np.asarray(work_reverse, dtype=float)
     if wf.size == 0 or wr.size == 0:
         raise ValueError("BAR needs at least one forward and one reverse work value")
 
+    count_term = float(np.log(wf.size / wr.size))
+
     def objective(dF):
-        a = 1.0 / (1.0 + np.exp(beta * (wf - dF)))
-        b = 1.0 / (1.0 + np.exp(beta * (wr + dF)))
+        a = 1.0 / (1.0 + np.exp(beta * (wf - dF) + count_term))
+        b = 1.0 / (1.0 + np.exp(beta * (wr + dF) - count_term))
         return a.sum() - b.sum()
 
     lo, hi = _bracket_root(objective, x0=float((wf.mean() - wr.mean()) / 2.0))

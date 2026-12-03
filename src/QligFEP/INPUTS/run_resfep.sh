@@ -15,7 +15,8 @@ temperatures=(TEMP_VAR)
 seeds=(RANDOM_SEEDS)
 runs=${#seeds[@]}
 restartfile=RESTARTFILE
-workdir="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
+# The FEP directory: FEP_submit.sh submits from there.
+workdir="${SLURM_SUBMIT_DIR:-$PWD}"
 inputfiles=$workdir/inputfiles
 fepfiles=(FEPS)
 
@@ -118,6 +119,9 @@ echo "Parameters T=$temperature, replicate=$run_num, seed=$seed"
 cp $inputfiles/md_${stage}_*.inp .
 cp $inputfiles/*.top .
 cp $inputfiles/qfep.inp .
+# qfep.inp is written with kT of the first temperature; set it for this job (line 3: "kT bins").
+kT=$(awk -v T="$temperature" 'BEGIN {printf "%.3f", 0.0019872041 * T}')
+sed -i "3s/^[0-9.]*/$kT/" qfep.inp
 cp $inputfiles/$fepfile .
 
 if [ $index -lt 1 ]; then
@@ -149,7 +153,7 @@ else
 #RUN_2_FILES
 fi
 
-# qdyn's serial abort still exits 0, so check every production window before qfep
+# qdyn's exit code is not relied on: check every production window before qfep
 # consumes its energy files and before any stage-local cleanup can run.
 production_logs=(md_${stage}_*.log)
 validate_qdyn_logs \

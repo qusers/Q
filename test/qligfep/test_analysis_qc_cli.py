@@ -374,3 +374,35 @@ def test_acyclic_network_writes_empty_cycle_csv_with_headers(calculation, tmp_pa
         "status",
         "reason",
     ]
+
+
+def _add_temperature(tmp_path, temperature):
+    for system in ("1.water", "2.protein"):
+        for edge in (tmp_path / system).glob("FEP_*"):
+            for replicate in (1, 2):
+                directory = edge / "FEP1" / temperature / str(replicate)
+                directory.mkdir(parents=True)
+                (directory / "qfep.out").write_text(str(replicate / 10 + 1))
+
+
+def test_several_temperatures_need_a_choice(calculation, tmp_path):
+    """One temperature must not be analysed silently when the run holds two."""
+    _add_temperature(tmp_path, "310")
+    with pytest.raises(ValueError, match="several temperatures .298, 310."):
+        analyze_FEP.main(calculation)
+
+
+def test_the_chosen_temperature_is_analysed(calculation, tmp_path):
+    _add_temperature(tmp_path, "310")
+    calculation.temperature = "310"
+    analyze_FEP.main(calculation)
+    data = json.loads((tmp_path / "integration_FEP_results.json").read_text())
+    assert data["1.water"]["FEP_A_B"]["temperature"] == "310"
+    # The 310 K replicates hold 1.1 and 1.2; the 298 K ones 0.1 and 0.2.
+    assert data["1.water"]["FEP_A_B"]["FEP_result"]["dGbar"]["avg"] == pytest.approx(1.15)
+
+
+def test_a_missing_temperature_is_an_error(calculation):
+    calculation.temperature = "350"
+    with pytest.raises(FileNotFoundError, match="No temperature directory '350'"):
+        analyze_FEP.main(calculation)

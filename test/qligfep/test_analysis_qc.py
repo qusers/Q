@@ -65,8 +65,8 @@ def test_replicate_statistics_excludes_all_nonfinite_values():
     assert result["n_valid"] == 2
     assert result["n_failed"] == 3
     assert result["mean"] == pytest.approx(2.0)
-    assert result["std"] == pytest.approx(1.0)
-    assert result["sem"] == pytest.approx(1.0 / 2**0.5)
+    assert result["std"] == pytest.approx(2**0.5)  # sample standard deviation of 1.0 and 3.0
+    assert result["sem"] == pytest.approx(1.0)
     assert result["range"] == pytest.approx(2.0)
 
 

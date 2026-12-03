@@ -221,7 +221,7 @@ subroutine nb_make_list(mask1, mask2, nb_list)
         integer                                         ::      j, k, l, m, nat1, nat2, LJ_code, nl, qq_pair, atomj, atomk, b
         integer                                         ::  size_groupm
         integer, allocatable    ::      group1(:), group2(:)
-        integer                                         ::  ljcod(255,255), groupm(nat_pro)
+        integer                                         ::  ljcod(natyps,natyps), groupm(nat_pro)
         logical                                         ::      NB
         type(MASK_TYPE), intent(in) :: mask1, mask2
         type(NB_LIST_TYPE)                      :: nb_list

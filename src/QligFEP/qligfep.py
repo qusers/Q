@@ -29,6 +29,7 @@ from .provenance import copy_with_provenance, is_comment, provenance_header
 from .settings.settings import CLUSTER_DICT, CONFIGS
 from .templates import (
     QprepFEPParameters,
+    complementary_lambda,
     format_energy_files,
     get_equilibration_configs,
     get_neq_endpoint_config,
@@ -924,6 +925,11 @@ class QligFEP:
                     continue
                 outfile.write(line)
 
+    @property
+    def temperatures(self) -> list[str]:
+        """The temperatures of the run; ``temperature`` holds them as "T1,T2,..."."""
+        return [t.strip() for t in str(self.temperature).split(",") if t.strip()]
+
     def get_lambdas(self, windows, sampling):
         # Constructing the lambda partition scheme
         windows = int(windows)
@@ -1257,6 +1263,13 @@ class QligFEP:
         file_list2 = []
         file_list3 = []
 
+        if "0.500" not in lambdas:
+            raise ValueError(
+                "start='0.5' needs a lambda schedule with a window at 0.500; "
+                f"got {', '.join(lambdas)}. Use sigmoidal or linear sampling with an even "
+                "number of windows, or start from an endpoint."
+            )
+
         # Split lambdas into forward and reverse from center
         lambda_1 = []
         lambda_2 = []
@@ -1293,13 +1306,8 @@ class QligFEP:
         for index, lambda_list in enumerate([lambda_1, lambda_2], start=1):
             filename_N = "md_0500_0500"
 
-            for filenr, _ in enumerate(lambda_list):
-                if index == 1:
-                    l1 = lambda_1[filenr]
-                    l2 = lambda_2[filenr]
-                else:
-                    l1 = lambda_2[filenr]
-                    l2 = lambda_1[filenr]
+            for l1 in lambda_list:
+                l2 = complementary_lambda(l1)
 
                 filename = f"md_{l1.replace('.', '')}_{l2.replace('.', '')}"
 
@@ -1343,7 +1351,6 @@ class QligFEP:
         """
         file_list2 = []
         file_list3 = []
-        total_lambda = len(lambdas)
 
         # Write initial md_1000_0000.inp
         content = render_md_input(
@@ -1363,15 +1370,13 @@ class QligFEP:
         file_list1.append("md_1000_0000.inp")
 
         filename_N = "md_1000_0000"
-        filenr = 0
 
         for lmbda in lambdas:
             if lmbda == "1.000":
                 continue
 
-            step_n = total_lambda - filenr - 2
             l1 = lmbda
-            l2 = lambdas[step_n]
+            l2 = complementary_lambda(l1)
 
             filename = f"md_{l1.replace('.', '')}_{l2.replace('.', '')}"
 
@@ -1391,7 +1396,6 @@ class QligFEP:
             filepath.write_text(content)
 
             filename_N = filename
-            filenr += 1
             file_list2.append(f"{filename}.inp")
 
         return file_list1, file_list2, file_list3
@@ -1491,9 +1495,9 @@ class QligFEP:
         with open(src) as infile, open(tgt, "w") as outfile:
             for line in infile:
                 if line.strip() == "#SBATCH --array=1-TOTAL_JOBS":
-                    replacements["TOTAL_JOBS"] = str(self.replicates)
+                    replacements["TOTAL_JOBS"] = str(int(self.replicates) * len(self.temperatures))
                 if line.strip() == "temperatures=(TEMP_VAR)":
-                    replacements["TEMP_VAR"] = str(self.temperature)
+                    replacements["TEMP_VAR"] = " ".join(self.temperatures)
                 if line.strip() == "seeds=(RANDOM_SEEDS)":
                     replacements["RANDOM_SEEDS"] = " ".join([str(s) for s in self.seeds])
                 if line.strip() == "#SBATCH -A ACCOUNT":
@@ -1571,7 +1575,7 @@ class QligFEP:
             qfep_path=cluster_config["QFEP"],
             use_mpi=cluster_config["USE_MPI"],
             ntasks=int(cluster_config["NTASKS"]),
-            temperatures=self.temperature.split(","),
+            temperatures=self.temperatures,
             seeds=self.seeds,
             eq_files=eq_basenames,
             md_files=md_basenames,
@@ -1618,9 +1622,9 @@ class QligFEP:
         with open(src) as infile, open(tgt, "w") as outfile:
             for line in infile:
                 if line.strip() == "#SBATCH --array=1-TOTAL_JOBS":
-                    replacements["TOTAL_JOBS"] = str(self.replicates)
+                    replacements["TOTAL_JOBS"] = str(int(self.replicates) * len(self.temperatures))
                 if line.strip() == "temperatures=(TEMP_VAR)":
-                    replacements["TEMP_VAR"] = str(self.temperature)
+                    replacements["TEMP_VAR"] = " ".join(self.temperatures)
                 if line.strip() == "seeds=(RANDOM_SEEDS)":
                     replacements["RANDOM_SEEDS"] = " ".join([str(s) for s in self.seeds])
                 if line.strip() == "#SBATCH -A ACCOUNT":
@@ -1680,11 +1684,11 @@ class QligFEP:
 
     def write_qfep(self, windows, lambdas):
         qfep_out = self.write_dir + "/inputfiles/qfep.inp"
-        # TO DO: multiple files will need to be written out for temperature range
+        # Written for the first temperature; the run script sets kT for each job's temperature.
         energy_files = format_energy_files(lambdas)
         content = render_qfep_input(
             total_lambdas=len(lambdas),
-            temperature=float(self.temperature),
+            temperature=float(self.temperatures[0]),
             windows=windows,
             energy_files=energy_files,
         )
@@ -1852,8 +1856,8 @@ class QligFEP:
                         )
                 else:
                     logger.warning(f"Atom information not found for bond {line}.")
-            if new_cysbond_str:
-                cysbond_str = new_cysbond_str
+            # Also when no bond is left: bonds to atoms outside the sphere must not reach qprep.
+            cysbond_str = new_cysbond_str
 
         params = QprepFEPParameters(
             ff_lib=self.lib_file,

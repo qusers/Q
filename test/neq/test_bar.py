@@ -46,3 +46,11 @@ def test_overlap_high_for_identical_distributions():
 def test_bar_raises_without_both_directions():
     with pytest.raises(ValueError):
         bar_delta_f([], [1.0, 2.0], beta=1.0)
+
+
+def test_bar_is_unbiased_when_one_direction_lost_switches():
+    """The ln(n_F/n_R) term keeps the estimate on target with ten times fewer reverse works."""
+    true_dF = 2.5
+    work_forward, work_reverse = crooks_consistent_works(true_dF, sigma=2.0, n=20000, seed=3)
+    estimate = bar_delta_f(work_forward, work_reverse[:2000], beta=1.0)
+    assert estimate == pytest.approx(true_dF, abs=0.15)

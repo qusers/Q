@@ -15,7 +15,8 @@ temperatures=(TEMP_VAR)
 seeds=(RANDOM_SEEDS)
 runs=${#seeds[@]}
 restartfile=md_0000_1000.re
-workdir="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
+# The FEP directory: FEP_submit.sh submits from there.
+workdir="${SLURM_SUBMIT_DIR:-$PWD}"
 inputfiles=$workdir/inputfiles
 fepfiles=(FEPS)
 
@@ -131,6 +132,9 @@ echo
 cp $inputfiles/md*.inp .
 cp $inputfiles/*.top .
 cp $inputfiles/qfep.inp .
+# qfep.inp is written with kT of the first temperature; set it for this job (line 3: "kT bins").
+kT=$(awk -v T="$temperature" 'BEGIN {printf "%.3f", 0.0019872041 * T}')
+sed -i "3s/^[0-9.]*/$kT/" qfep.inp
 cp $inputfiles/$fepfile .
 
 if [ $index -lt 1 ]; then
@@ -148,8 +152,8 @@ fi
 #RUN_FILES
 timeout 3m QFEP < qfep.inp > qfep.out || [ $? -eq 124 ]
 
-# qdyn's serial abort still exits 0, so a completed run is confirmed by "terminated normally" in
-# its log, not by the exit code. Failing here also stops FEP N+1 from starting on a bad eq5.re.
+# A completed run is confirmed by "terminated normally" in every qdyn log, whatever the exit
+# codes were. Failing here also stops FEP N+1 from starting on a bad eq5.re.
 incomplete=""
 logs_to_check=(md*.log)  # only the first FEP equilibrates; later ones inherit eq5.re
 if [ $index -lt 1 ]; then
