@@ -8,6 +8,7 @@ import numpy as np
 from joblib import Parallel, delayed, parallel_config
 from openff.toolkit import ForceField, Molecule, Topology
 from openff.toolkit.utils.nagl_wrapper import NAGLToolkitWrapper
+from openff.units import unit
 from tqdm import tqdm
 
 from .chemIO import MoleculeIO
@@ -50,6 +51,23 @@ def round_charges_preserving_sum(charges: np.ndarray, decimals: int = 3) -> np.n
     order = np.argsort(-(scaled - rounded_units), kind="stable")
     rounded_units[order[:units_to_add]] += 1
     return rounded_units.astype(float) / scale
+
+
+def trefoil_impropers(atom_indices: tuple[int, int, int, int]) -> list[tuple[int, int, int, int]]:
+    """Expand one SMIRNOFF improper match into the three torsions that carry its energy.
+
+    SMIRNOFF tags the central atom second, ``(a, central, b, c)``, and defines the improper as
+    three torsions with the central atom first and the other atoms cyclically permuted, each
+    with a third of the force constant ("trefoil"). Q evaluates an improper as the plain
+    dihedral ``i-j-k-l`` of the four atoms in the order of the library file, so writing these
+    three quadruplets reproduces the SMIRNOFF energy.
+    """
+    a, central, b, c = atom_indices
+    return [(central, a, b, c), (central, b, c, a), (central, c, a, b)]
+
+
+#: Number of torsions sharing one SMIRNOFF improper force constant (``idivf`` of the trefoil).
+TREFOIL_TERMS = 3
 
 
 class OpenFF2Q(MoleculeIO):
@@ -142,8 +160,12 @@ class OpenFF2Q(MoleculeIO):
                 # Seems like the fastest way of doing this with Amber (if you're not OpenEye licensed);
                 # for details on this, see: https://github.com/openforcefield/openff-toolkit/issues/1853
                 molecule.assign_partial_charges(partial_charge_method="am1bcc")
-        except Exception as e:
-            print(f"Failed to assign charges for a molecule: {e}")
+        except Exception as error:
+            # Going on would write the ligand with missing or stale charges.
+            method = self.nagl_partial_charg_str if self.nagl is not None else "am1bcc"
+            raise RuntimeError(
+                f"Could not assign {method} partial charges to ligand {molecule.name!r}: {error}"
+            ) from error
         charges_magnitudes = np.array([c._magnitude for c in molecule.partial_charges])
         return charges_magnitudes
 
@@ -304,12 +326,10 @@ class OpenFF2Q(MoleculeIO):
 
             # improper block
             outfile.write("\n[impropers]\n")
-            for torsion in parameters["ImproperTorsions"]:
-                ai = mapping[torsion[0]][1]
-                aj = mapping[torsion[1]][1]
-                ak = mapping[torsion[2]][1]
-                al = mapping[torsion[3]][1]
-                outfile.write(f"{ai:10}{aj:10}{ak:10}{al}\n")
+            for improper in parameters["ImproperTorsions"]:
+                for torsion in trefoil_impropers(improper):
+                    ai, aj, ak, al = (mapping[index][1] for index in torsion)
+                    outfile.write(f"{ai:10}{aj:10}{ak:10}{al}\n")
         finally:
             if should_close:
                 outfile.close()
@@ -367,17 +387,15 @@ class OpenFF2Q(MoleculeIO):
                         for atom_indices, parameter in parameters["vdW"].items():
                             ai = atom_indices[0]
                             ai_name = insert_prefix(mapping[ai][1].lower(), prefix)
-                            # This is a bit hacky, check how to get the float out directly
-                            epsilon = float(f"{parameter.epsilon}".split()[0])
+                            # qprep keeps R* to 4 and epsilon to 7 decimals in the topology; fewer
+                            # digits here would be a loss (e.g. the 5e-5 kcal/mol hydroxyl hydrogen).
+                            epsilon = parameter.epsilon.m_as(unit.kilocalorie_per_mole)
                             epsilon23 = epsilon / 2
-                            # TO DO: CHECK IF THIS IS CORRECT!
-                            Rmin = f"{parameter.rmin_half}"
-                            Rmin = Rmin.split()[0]
-                            Rmin = float(Rmin)
+                            Rmin = parameter.rmin_half.m_as(unit.angstrom)
                             assert len(atom_indices) == 1, f"More than 1 atom indices present: {atom_indices}"
                             mass = f"{round(mol.atoms[atom_indices[0]].mass.magnitude, 2):.2f}"
                             outfile.write(
-                                f"{ai_name:<6}{Rmin:>16.3f}{0.00: 12.1f}{epsilon:>10.3f}{Rmin:>12.3f}{epsilon23:>11.5f}{mass:>11s}\n"
+                                f"{ai_name:<6}{Rmin:>16.4f}{0.00: 12.1f}{epsilon:>12.7f}{Rmin:>12.4f}{epsilon23:>12.7f}{mass:>11s}\n"
                             )
 
                     if block == 2:
@@ -438,18 +456,25 @@ class OpenFF2Q(MoleculeIO):
 
                     if block == 5:
                         for atom_indices, parameter in parameters["ImproperTorsions"].items():
-                            ai = atom_indices[0]
-                            ai_name = insert_prefix(mapping[ai][1].lower(), prefix)
-                            aj = atom_indices[1]
-                            aj_name = insert_prefix(mapping[aj][1].lower(), prefix)
-                            ak = atom_indices[2]
-                            ak_name = insert_prefix(mapping[ak][1].lower(), prefix)
-                            al = atom_indices[3]
-                            al_name = insert_prefix(mapping[al][1].lower(), prefix)
-                            fc = float(f"{parameter.k[0]}".split()[0])
-                            phase = float(f"{parameter.phase[0]}".split()[0])
+                            # Q's periodic improper is k*(1 + cos(2*phi - phase)): one term of
+                            # periodicity 2. Anything else cannot be written to a Q parameter file.
+                            if len(parameter.k) != 1 or int(parameter.periodicity[0]) != 2:
+                                raise ValueError(
+                                    f"Ligand {lname}: improper {parameter.id} ({parameter.smirks}) needs a "
+                                    "single term of periodicity 2 to be represented in Q, got "
+                                    f"periodicities {list(parameter.periodicity)}"
+                                )
+                            # One line serves the three torsions of the trefoil: qprep matches the
+                            # four atom types in any order, and every ligand atom has its own type.
+                            central, ai, aj, ak = trefoil_impropers(atom_indices)[0]
+                            names = [
+                                insert_prefix(mapping[index][1].lower(), prefix)
+                                for index in (central, ai, aj, ak)
+                            ]
+                            fc = parameter.k[0].m_as(unit.kilocalorie_per_mole) / TREFOIL_TERMS
+                            phase = parameter.phase[0].m_as(unit.degree)
                             outfile.write(
-                                f"""{ai_name:13}{aj_name:13}{ak_name:13}{al_name:13}{fc:10.1f}{phase:11.1f}\n"""
+                                f"""{names[0]:13}{names[1]:13}{names[2]:13}{names[3]:13}{fc:10.4f}{phase:11.1f}\n"""
                             )
         finally:
             if should_close:
