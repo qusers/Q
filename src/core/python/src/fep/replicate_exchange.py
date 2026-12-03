@@ -41,13 +41,17 @@ class Window:
 class Result:
     """What replica_exchange() returns. n = number of windows."""
     windows: list
-    work_up: np.ndarray      # (n - 1, frames): U(window k + 1) - U(window k) at the frames of k, kcal/mol
-    work_down: np.ndarray    # (n - 1, frames): U(window k) - U(window k + 1) at the frames of k + 1
-    replica: np.ndarray      # (cycles + 1, n): the configuration that each window holds
+    # (n - 1, frames): U(window k + 1) - U(window k) at the frames of k, kcal/mol
+    work_up: np.ndarray
+    # (n - 1, frames): U(window k) - U(window k + 1) at the frames of k + 1
+    work_down: np.ndarray
+    # (cycles + 1, n): the configuration that each window holds
+    replica: np.ndarray
     tried: np.ndarray        # (n - 1,) swap attempts of window k with k + 1
     accepted: np.ndarray     # (n - 1,) accepted ones
     states: list             # the state of every window after the last cycle
-    coords: np.ndarray = None    # (saved cycles, n, atoms, 3) float32, see replica_exchange(save_atoms=)
+    # (saved cycles, n, atoms, 3) float32, see replica_exchange(save_atoms=)
+    coords: np.ndarray = None
 
     @property
     def acceptance(self):
@@ -67,7 +71,8 @@ def round_trips(replica):
     """
     replica = np.asarray(replica)
     n = replica.shape[1]
-    last_end = np.full(n, -1)           # the end each configuration was at last: 0, 1, or -1 for none yet
+    # the end each configuration was at last: 0, 1, or -1 for none yet
+    last_end = np.full(n, -1)
     crossings = np.zeros(n, dtype=int)  # times it arrived at the other end
     for row in replica:
         for end, window in ((0, 0), (1, n - 1)):
@@ -108,7 +113,8 @@ def replica_exchange(engines, config, windows, states, scratch, cycles, block=50
     if len(states) != n or len(engines) != n:
         raise ValueError("one state and one engine per window")
     if cycles < 1 or energy < 1 or block % energy:
-        raise ValueError("need cycles >= 1 and a block that is a multiple of the energy interval")
+        raise ValueError(
+            "need cycles >= 1 and a block that is a multiple of the energy interval")
 
     kT = KB * config.temperature
     rng = np.random.default_rng(seed)
@@ -120,8 +126,10 @@ def replica_exchange(engines, config, windows, states, scratch, cycles, block=50
     replica[0] = holder
     tried = np.zeros(n - 1, dtype=np.int64)
     accepted = np.zeros(n - 1, dtype=np.int64)
-    atoms = None if save_atoms is None else np.asarray(save_atoms, dtype=np.int64)
-    coords = np.zeros((cycles // save_every, n, 0 if atoms is None else len(atoms), 3), dtype=np.float32)
+    atoms = None if save_atoms is None else np.asarray(
+        save_atoms, dtype=np.int64)
+    coords = np.zeros((cycles // save_every, n,
+                      0 if atoms is None else len(atoms), 3), dtype=np.float32)
 
     scratch = Path(scratch)
     scratch.mkdir(parents=True, exist_ok=True)
@@ -131,6 +139,7 @@ def replica_exchange(engines, config, windows, states, scratch, cycles, block=50
         engine.update_config(
             steps=block, stepsize=config.stepsize, temperature=config.temperature,
             bath_coupling=config.bath_coupling, constrain_hydrogens=True, constrain_solute=False,
+            langevin_seed=(1000003 * (seed + 1) + k) % 2147483647,
             seq_restraints=config.seq_restraints, dist_restraints=config.dist_restraints,
             lambdas=(1.0 - window.lam, window.lam), rest_scale=window.scale,
             foreign_lambdas=[windows[j].lam for j in neighbours[k]],
@@ -163,27 +172,31 @@ def replica_exchange(engines, config, windows, states, scratch, cycles, block=50
                 tried[k] += 1
                 if change <= 0 or rng.random() < np.exp(-change / kT):
                     accepted[k] += 1
-                    lower, upper = engines[k].get_state(), engines[k + 1].get_state()
+                    lower, upper = engines[k].get_state(
+                    ), engines[k + 1].get_state()
                     engines[k].set_state(upper)
                     engines[k + 1].set_state(lower)
                     holder[[k, k + 1]] = holder[[k + 1, k]]
         replica[cycle + 1] = holder
         if atoms is not None and (cycle + 1) % save_every == 0:
             for k, engine in enumerate(engines):
-                coords[(cycle + 1) // save_every - 1, k] = engine.coordinates(atoms)
+                coords[(cycle + 1) // save_every - 1,
+                       k] = engine.coordinates(atoms)
 
         done = cycle + 1
         if done % report == 0 or done == cycles:
             so_far = Result(windows, work_up[:, :done * frames], work_down[:, :done * frames],
                             replica[:done + 1], tried.copy(), accepted.copy(), [],
                             coords[:done // save_every])
-            _report(name, so_far, config, done, cycles, block, time.time() - started)
+            _report(name, so_far, config, done, cycles,
+                    block, time.time() - started)
             if save is not None:
                 save_result(so_far, save)
 
     final = [engine.get_state() for engine in engines]
     for engine in engines:
-        engine.update_config(energy=0, energy_file="", foreign_lambdas=(), rest_scale=1.0)
+        engine.update_config(energy=0, energy_file="",
+                             foreign_lambdas=(), rest_scale=1.0)
     return Result(windows, work_up, work_down, replica, tried, accepted, final, coords)
 
 
@@ -219,7 +232,8 @@ def save_result(result, path):
 def load_result(path):
     """The result that save_result wrote (its states are empty)."""
     with np.load(path) as data:
-        windows = [Window(float(lam), float(scale)) for lam, scale in zip(data["lambdas"], data["scales"])]
+        windows = [Window(float(lam), float(scale))
+                   for lam, scale in zip(data["lambdas"], data["scales"])]
         return Result(windows, data["work_up"].astype(float), data["work_down"].astype(float),
                       data["replica"], data["tried"], data["accepted"], [],
                       data["coords"] if "coords" in data else None)
@@ -255,7 +269,8 @@ def join_results(first, second):
     """
     if first.windows != second.windows:
         raise ValueError("the two parts have different windows")
-    held = first.replica[-1]                         # configuration in each window when `second` began
+    # configuration in each window when `second` began
+    held = first.replica[-1]
     coords = first.coords
     if first.coords is not None and second.coords is not None and first.coords.shape[1:] == second.coords.shape[1:]:
         coords = np.concatenate([first.coords, second.coords])
@@ -276,7 +291,8 @@ def leg_problems(result, temperature, halves=1.0, acceptance=0.1):
     if int(result.round_trips.sum()) == 0:
         problems.append("no round trip")
     try:
-        gap = free_energy(result, temperature, 0.5, 1.0) - free_energy(result, temperature, 0.0, 0.5)
+        gap = free_energy(result, temperature, 0.5, 1.0) - \
+            free_energy(result, temperature, 0.0, 0.5)
         if abs(gap) > halves:
             problems.append(f"the halves differ by {gap:+.2f} kcal/mol")
     except ValueError:
@@ -307,11 +323,13 @@ def summary(result, temperature, problems=None):
     except ValueError:
         pass
     if problems is not None:
-        lines.append("converged              " + ("no: " + "; ".join(problems) if problems else "yes"))
+        lines.append("converged              " + ("no: " +
+                     "; ".join(problems) if problems else "yes"))
     lines += ["", "lambda   scale   next_lambda  acceptance  dF_to_next"]
     for k, step in enumerate(steps):
         a, b = result.windows[k], result.windows[k + 1]
-        lines.append(f"{a.lam:.4f}   {a.scale:.3f}   {b.lam:.4f}       {result.acceptance[k]:.3f}       {step:9.4f}")
+        lines.append(
+            f"{a.lam:.4f}   {a.scale:.3f}   {b.lam:.4f}       {result.acceptance[k]:.3f}       {step:9.4f}")
     return "\n".join(lines) + "\n"
 
 
@@ -331,12 +349,15 @@ def physical_ends(windows):
     """(i, j): the windows that are state 1 and state 2, that is lambda 0 and 1 with scale 1."""
     ends = []
     for lam in (0.0, 1.0):
-        found = [k for k, w in enumerate(windows) if w.lam == lam and w.scale == 1.0]
+        found = [k for k, w in enumerate(
+            windows) if w.lam == lam and w.scale == 1.0]
         if len(found) != 1:
-            raise ValueError(f"need exactly one window with lambda {lam:g} and scale 1")
+            raise ValueError(
+                f"need exactly one window with lambda {lam:g} and scale 1")
         ends.append(found[0])
     if ends[0] > ends[1]:
-        raise ValueError("the window of lambda 0 must come before that of lambda 1")
+        raise ValueError(
+            "the window of lambda 0 must come before that of lambda 1")
     return tuple(ends)
 
 

@@ -52,6 +52,8 @@ _INP_KEYS = {
     "temperature": ("md", "temperature", float),
     "thermostat": ("md", "thermostat", str),
     "bath_coupling": ("md", "bath_coupling", float),
+    "langevin_friction": ("md", "langevin_friction", float),
+    "langevin_seed": ("md", "langevin_seed", int),
     "constrain_solvent": ("md", "constrain_solvent", bool),
     "constrain_solute": ("md", "constrain_solute", bool),
     "constrain_hydrogens": ("md", "constrain_hydrogens", bool),
@@ -134,6 +136,10 @@ class Config:
     temperature: float | None = None
     thermostat: str | None = None
     bath_coupling: float | None = None
+    langevin_friction: float | None = None  # 1/ps, for thermostat langevin
+    # Seed of the Langevin random forces. Engines that run side by side (the windows of a
+    # replica exchange) need different values; the default is `seed`.
+    langevin_seed: int | None = None
     constrain_solvent: bool | None = None
     constrain_solute: bool | None = None
     constrain_hydrogens: bool | None = None
