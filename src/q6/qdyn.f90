@@ -57,9 +57,9 @@ program qdyn
   integer(4), parameter :: SIGABRT = 6 ! kill/CTRL-BREAK signal
 #endif
 
-  integer(4), external :: sigint_handler
-  integer(4), external :: sigkill_handler
-  integer(4), external :: sigabrt_handler
+  external :: sigint_handler
+  external :: sigkill_handler
+  external :: sigabrt_handler
 
 #if defined (USE_MPI)
   ! initialize MPI
@@ -242,7 +242,7 @@ contains
   integer(4) function signal( signum, proc, flag )
     implicit none
     integer(4) :: signum, flag
-    integer(4), external :: proc
+    external :: proc
     signal = 1
   end function signal
 #endif
@@ -295,30 +295,26 @@ end program qdyn
 !-------------------------------------------------------------------------------
 ! signal handlers
 !-------------------------------------------------------------------------------
-integer(4) function sigint_handler(sig_num)
+subroutine sigint_handler(sig_num)
   use md
   implicit none
   integer(4) :: sig_num
 
   call die('user request (control-C)')
-  sigint_handler = 1
-end function sigint_handler
+end subroutine sigint_handler
 
-integer(4) function sigkill_handler(sig_num)
+subroutine sigkill_handler(sig_num)
   use md
   implicit none
   integer(4) :: sig_num
 
   call die('kill signal')
-  sigkill_handler = 1
-end function sigkill_handler
+end subroutine sigkill_handler
 
-integer(4) function sigabrt_handler(sig_num)
+subroutine sigabrt_handler(sig_num)
   use md
   implicit none
   integer(4) :: sig_num
 
   call die('kill signal')
-  sigabrt_handler = 1
-end function sigabrt_handler
-
+end subroutine sigabrt_handler
