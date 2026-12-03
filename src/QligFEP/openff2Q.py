@@ -160,8 +160,12 @@ class OpenFF2Q(MoleculeIO):
                 # Seems like the fastest way of doing this with Amber (if you're not OpenEye licensed);
                 # for details on this, see: https://github.com/openforcefield/openff-toolkit/issues/1853
                 molecule.assign_partial_charges(partial_charge_method="am1bcc")
-        except Exception as e:
-            print(f"Failed to assign charges for a molecule: {e}")
+        except Exception as error:
+            # Going on would write the ligand with missing or stale charges.
+            method = self.nagl_partial_charg_str if self.nagl is not None else "am1bcc"
+            raise RuntimeError(
+                f"Could not assign {method} partial charges to ligand {molecule.name!r}: {error}"
+            ) from error
         charges_magnitudes = np.array([c._magnitude for c in molecule.partial_charges])
         return charges_magnitudes
 

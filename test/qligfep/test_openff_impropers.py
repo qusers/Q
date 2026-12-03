@@ -247,5 +247,20 @@ def test_qdyn_reports_the_openmm_improper_energy(ligand):
     improper = float(re.search(r"^solute\s+(.*)$", summary, re.MULTILINE).group(1).split()[5])
 
     reference, _ = _openmm_improper_energy(ligand)
-    # The log has two decimals and the topology stores force constants to three.
+    # The log has two decimals.
     assert improper == pytest.approx(reference, abs=0.02)
+
+
+def test_failed_charge_assignment_stops_the_conversion(monkeypatch):
+    """A ligand whose charges cannot be assigned must not be written with missing charges."""
+
+    def fail(self, *args, **kwargs):
+        raise ValueError("no charge model for this molecule")
+
+    monkeypatch.setattr(Molecule, "assign_partial_charges", fail)
+    converter = OpenFF2Q.__new__(OpenFF2Q)
+    converter.nagl, converter.nagl_partial_charg_str = None, None
+    molecule = Molecule.from_smiles("CO")
+    molecule.name = "methanol"
+    with pytest.raises(RuntimeError, match="am1bcc partial charges to ligand 'methanol'"):
+        converter._assign_charge(molecule)
