@@ -76,6 +76,7 @@ from QligFEP.templates.production import (
 )
 from QligFEP.templates.qfep import (
     calculate_kT,
+    complementary_lambda,
     format_energy_files,
     render_qfep_input,
 )
@@ -131,6 +132,7 @@ __all__ = [
     "format_wall_restraints",
     # Qfep
     "calculate_kT",
+    "complementary_lambda",
     "format_energy_files",
     "render_qfep_input",
     # Qprep

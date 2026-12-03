@@ -29,6 +29,7 @@ from .provenance import copy_with_provenance, is_comment, provenance_header
 from .settings.settings import CLUSTER_DICT, CONFIGS
 from .templates import (
     QprepFEPParameters,
+    complementary_lambda,
     format_energy_files,
     get_equilibration_configs,
     get_neq_endpoint_config,
@@ -65,15 +66,6 @@ COUNTER_WATER_RESNAME = "CWT"
 
 # Applied only when --production is used without an explicit --clean list.
 PRODUCTION_CLEANUP = ("en", "re", "dualtop.top")
-
-
-def complementary_lambda(lmbda: str) -> str:
-    """Weight of the second state for a first-state weight: the two must sum to one.
-
-    The schedule is not symmetric about 0.5 for every sampling scheme, so the second weight
-    cannot be read from the mirrored position of the list.
-    """
-    return f"{abs(1.0 - float(lmbda)):.3f}"
 
 
 def lrf_required_for_edge(same_charge: "bool | None") -> bool:
