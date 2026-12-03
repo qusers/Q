@@ -426,7 +426,12 @@ class HybridTopology:
     def _set_coordinates(self):
         """Core and unique-A atoms take A's coordinates; unique-B atoms take B's coordinates
         after superimposing B's core onto A's core (Kabsch), so that they sit on the
-        hybrid's core geometry even if the input poses differ slightly."""
+        hybrid's core geometry even if the input poses differ slightly. Each unique-B
+        dummy group is then translated so that it keeps B's geometry relative to its bond
+        anchor: the anchor takes A's position, which can sit away from B's aligned
+        position (e.g. an element change that lengthens the anchor's bonds), and keeping
+        B's absolute positions would distort the bonds between the anchor and the group
+        (down to X-H distances that break SHAKE at the start of a run)."""
         a, b = self.lig_a, self.lig_b
         if a.coords is None or b.coords is None:
             return
@@ -438,6 +443,19 @@ class HybridTopology:
             atom.coord = (
                 a.coords[atom.a_idx].copy() if atom.a_idx is not None else b_aligned[atom.b_idx].copy()
             )
+        for group in find_dummy_groups(self):
+            if group.side != "B":
+                continue
+            anchor = self.atoms[group.bond_anchor]
+            shift = anchor.coord - b_aligned[anchor.b_idx]
+            if not np.any(shift):
+                continue
+            logger.debug(
+                f"Shifting unique-B group {sorted(group.atoms)} by {np.linalg.norm(shift):.3f} A "
+                f"to follow its anchor {anchor.name}"
+            )
+            for h in group.atoms:
+                self.atoms[h].coord = self.atoms[h].coord + shift
         # Q cannot handle two atoms on the exact same position
         for i, j in itertools.combinations(range(self.n_atoms), 2):
             if np.linalg.norm(self.atoms[i].coord - self.atoms[j].coord) < 0.05:

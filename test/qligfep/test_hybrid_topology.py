@@ -12,6 +12,7 @@ import json
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from QligFEP import hybrid_mapping
@@ -24,6 +25,8 @@ from QligFEP.hybrid_mapping import (
 from QligFEP.hybrid_topology import (
     HybridTopology,
     HybridWriter,
+    LibAtom,
+    LigandParameters,
     adjacency,
     enumerate_angles,
     enumerate_torsions,
@@ -342,6 +345,63 @@ def test_dummy_groups_keep_an_anchor_angle(hybrids):
                 and set(t.atoms_s1) & g.atoms
             ]
             assert kept, f"dummy group on atom {g.bond_anchor} has no angle to its angle anchor"
+
+
+def _toy_ligand(name, names, coords, bonds):
+    """A minimal LigandParameters with one atom type and uniform bonded parameters."""
+    return LigandParameters(
+        name=name,
+        atoms=[LibAtom(n, "du", 0.0) for n in names],
+        bonds=bonds,
+        impropers=[],
+        vdw={},
+        bond_prm={("du", "du"): (600.0, 1.5)},
+        angle_prm={("du", "du", "du"): (60.0, 109.5)},
+        torsion_prm={("du", "du", "du", "du"): [(0.0, 1.0, 0.0, 1.0)]},
+        improper_prm={},
+        coords=np.asarray(coords, dtype=float),
+    )
+
+
+def test_unique_b_atoms_follow_their_anchor():
+    """A unique-B atom keeps B's geometry relative to its core anchor, not B's absolute
+    position: here the anchor is S in A and C in B, so A's position for it sits 0.26 A
+    further out, and a hydrogen only in B must move with it (a bond taken from the two
+    poses unchanged came out short enough to break SHAKE; see A_025 -> A_027)."""
+    lig_a = _toy_ligand(
+        "A",
+        ["C1", "C2", "C3", "C4", "S5"],
+        [[0, 0, 0], [1.5, 0, 0], [2.25, 1.3, 0], [2.25, 1.3, 1.5], [1.5, -1.77, 0]],
+        [(0, 1), (1, 2), (2, 3), (1, 4)],
+    )
+    lig_b = _toy_ligand(
+        "B",
+        ["C1", "C2", "C3", "C4", "C5", "H6"],
+        [[0, 0, 0], [1.5, 0, 0], [2.25, 1.3, 0], [2.25, 1.3, 1.5], [1.5, -1.51, 0], [1.5, -2.6, 0]],
+        [(0, 1), (1, 2), (2, 3), (1, 4), (4, 5)],
+    )
+    h = HybridTopology(lig_a, lig_b, {0: 0, 1: 1, 2: 2, 3: 3, 4: 4})
+    anchor, hydrogen = h.atoms[4], h.atoms[5]
+    assert np.allclose(anchor.coord, lig_a.coords[4])  # core atom keeps A's position
+    assert hydrogen.origin == "B"
+    assert np.linalg.norm(hydrogen.coord - anchor.coord) == pytest.approx(1.09, abs=1e-9)
+
+
+def test_hydrogen_bond_lengths_near_ideal(hybrids):
+    """Every hybrid X-H bond starts near the b0 of a state that owns it, so SHAKE's
+    constraints are satisfiable from the written coordinates."""
+    for h in hybrids.values():
+        for i, j in h.bonds:
+            ai, aj = h.atoms[i], h.atoms[j]
+            if not (ai.name.startswith("H") or aj.name.startswith("H")):
+                continue
+            d = float(np.linalg.norm(ai.coord - aj.coord))
+            b0 = []
+            if ai.a_idx is not None and aj.a_idx is not None:
+                b0.append(h.lig_a.bond_param(ai.a_idx, aj.a_idx)[1])
+            if ai.b_idx is not None and aj.b_idx is not None:
+                b0.append(h.lig_b.bond_param(ai.b_idx, aj.b_idx)[1])
+            assert min(abs(d - x) for x in b0) < 0.05, f"{ai.name}-{aj.name}: {d:.3f} A vs b0 {b0}"
 
 
 def _embedded(smiles):
