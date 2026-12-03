@@ -421,6 +421,20 @@ module md
   integer                           :: md_shake_constraints = 0
   logical                           :: fire_h_constrained = .false.
 
+  ! FIRE constraint projection (fire_constraint_rows): the LINCS pairs kept by
+  ! init_lincs, and the constraint Jacobian rows (atom pairs, unit bond vectors)
+  ! of the current positions.
+  integer, allocatable              :: fire_lincs_i(:), fire_lincs_j(:)
+  integer, allocatable              :: fire_ci(:), fire_cj(:)
+  real(8), allocatable              :: fire_u(:,:)
+  integer                           :: fire_nc = 0
+
+  ! FIRE with frozen Q-atoms (fire_freeze_begin/end): the parked SHAKE set and
+  ! the inverse masses replaced by zero for the frozen atoms.
+  type(shake_mol_type), allocatable :: fire_frozen_shake_mol(:)
+  integer                           :: fire_frozen_shake_constraints = 0
+  real, allocatable                 :: fire_frozen_winv(:)
+
   !-----------------------------------------------------------------------
   !       profiling vars
   !-----------------------------------------------------------------------
@@ -3124,6 +3138,12 @@ subroutine init_lincs(excluded_constraints)
                      inverse_mass, 8, 2, 1.0d-6, 8)
   end if
   lincs_constraints = count
+  ! FIRE projects its gradients and velocities onto these constraints too.
+  if (allocated(fire_lincs_i)) deallocate(fire_lincs_i, fire_lincs_j)
+  allocate(fire_lincs_i(count), fire_lincs_j(count), stat=alloc_status)
+  call check_alloc('FIRE LINCS pairs')
+  fire_lincs_i(1:count) = atom_i(1:count)
+  fire_lincs_j(1:count) = atom_j(1:count)
 
   write(*,100) lincs_solute_constraints, lincs_solvent_constraints
 100 format(/,'LINCS constraints: solute = ',i8,', solvent = ',i8, &
@@ -5270,43 +5290,317 @@ end subroutine fire_minimize
 
 
 !-------------------------------------------------------------------------------
-subroutine fire_project_gradient(niter)
+subroutine fire_constraint_rows
 !!-------------------------------------------------------------------------------
-!!  Project dE/dx onto the tangent space of the active position constraints.
+!!  Rows of the constraint Jacobian at the current positions x: every bond
+!!  constraint of the active solvers (LINCS, SETTLE's three distances per water,
+!!  then SHAKE in its molecule order), each with its unit bond vector u_k. Row k
+!!  of J is +u_k on atom i and -u_k on atom j. Master node only.
+!!-------------------------------------------------------------------------------
+  integer :: n, k, mol, ic, w, o, i3, j3
+  real(8) :: r(3), rn
+
+  n = 0
+  if (lincs_is_active() .and. allocated(fire_lincs_i)) n = n + size(fire_lincs_i)
+  if (settle_is_active()) n = n + 3*nwat
+  do mol = 1, shake_molecules
+    n = n + shake_mol(mol)%nconstraints
+  end do
+  if (allocated(fire_ci)) deallocate(fire_ci, fire_cj, fire_u)
+  allocate(fire_ci(n), fire_cj(n), fire_u(3,n), stat=alloc_status)
+  call check_alloc('FIRE constraint rows')
+
+  k = 0
+  if (lincs_is_active() .and. allocated(fire_lincs_i)) then
+    do ic = 1, size(fire_lincs_i)
+      k = k + 1
+      fire_ci(k) = fire_lincs_i(ic)
+      fire_cj(k) = fire_lincs_j(ic)
+    end do
+  end if
+  if (settle_is_active()) then
+    do w = 1, nwat
+      o = nat_solute + 3*(w-1) + 1
+      fire_ci(k+1) = o
+      fire_cj(k+1) = o + 1
+      fire_ci(k+2) = o
+      fire_cj(k+2) = o + 2
+      fire_ci(k+3) = o + 1
+      fire_cj(k+3) = o + 2
+      k = k + 3
+    end do
+  end if
+  do mol = 1, shake_molecules
+    do ic = 1, shake_mol(mol)%nconstraints
+      k = k + 1
+      fire_ci(k) = shake_mol(mol)%bond(ic)%i
+      fire_cj(k) = shake_mol(mol)%bond(ic)%j
+    end do
+  end do
+  fire_nc = n
+
+  do k = 1, n
+    i3 = 3*(fire_ci(k)-1)
+    j3 = 3*(fire_cj(k)-1)
+    r(1) = x(i3+1) - x(j3+1)
+    r(2) = x(i3+2) - x(j3+2)
+    r(3) = x(i3+3) - x(j3+3)
+    rn = sqrt(r(1)*r(1) + r(2)*r(2) + r(3)*r(3))
+    fire_u(1,k) = r(1)/rn
+    fire_u(2,k) = r(2)/rn
+    fire_u(3,k) = r(3)/rn
+  end do
+end subroutine fire_constraint_rows
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_jacobian(y, out)
+!!  out = J y
+  real(8), intent(in)  :: y(:)
+  real(8), intent(out) :: out(:)
+  integer :: k, i3, j3
+
+  do k = 1, fire_nc
+    i3 = 3*(fire_ci(k)-1)
+    j3 = 3*(fire_cj(k)-1)
+    out(k) = fire_u(1,k)*(y(i3+1)-y(j3+1)) + fire_u(2,k)*(y(i3+2)-y(j3+2)) &
+           + fire_u(3,k)*(y(i3+3)-y(j3+3))
+  end do
+end subroutine fire_jacobian
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_jacobian_t(lambda, z)
+!!  z = J^T lambda
+  real(8), intent(in)  :: lambda(:)
+  real(8), intent(out) :: z(:)
+  integer :: k, a, i3, j3
+
+  z(1:nat3) = 0.0d0
+  do k = 1, fire_nc
+    i3 = 3*(fire_ci(k)-1)
+    j3 = 3*(fire_cj(k)-1)
+    do a = 1, 3
+      z(i3+a) = z(i3+a) + lambda(k)*fire_u(a,k)
+      z(j3+a) = z(j3+a) - lambda(k)*fire_u(a,k)
+    end do
+  end do
+end subroutine fire_jacobian_t
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_solve(b, lambda)
+!!-------------------------------------------------------------------------------
+!!  Solves (J W J^T) lambda = b, W = diag(winv), by Jacobi-preconditioned
+!!  conjugate gradients to a relative residual of 1e-14. J W J^T is symmetric
+!!  positive definite for independent constraints with a mobile atom each.
+!!-------------------------------------------------------------------------------
+  real(8), intent(in)  :: b(:)
+  real(8), intent(out) :: lambda(:)
+  real(8), allocatable :: r(:), zr(:), p(:), ap(:), diag(:), z3(:)
+  real(8) :: bnorm, rnorm, rz, rz_new, pap, alpha_cg, beta
+  integer :: n, k, i, a, it, max_iter
+
+  n = fire_nc
+  lambda(1:n) = 0.0d0
+  bnorm = 0.0d0
+  do k = 1, n
+    bnorm = bnorm + b(k)*b(k)
+  end do
+  bnorm = sqrt(bnorm)
+  if (n .eq. 0 .or. bnorm .eq. 0.0d0) return
+
+  allocate(r(n), zr(n), p(n), ap(n), diag(n), z3(nat3), stat=alloc_status)
+  call check_alloc('FIRE projection solver')
+  do k = 1, n
+    diag(k) = dble(winv(fire_ci(k))) + dble(winv(fire_cj(k)))
+  end do
+  r(1:n) = b(1:n)
+  do k = 1, n
+    zr(k) = r(k)/diag(k)
+  end do
+  p(1:n) = zr(1:n)
+  rz = 0.0d0
+  do k = 1, n
+    rz = rz + r(k)*zr(k)
+  end do
+  max_iter = 10*n + 100
+  it = 0
+  do while (it .lt. max_iter)
+    rnorm = 0.0d0
+    do k = 1, n
+      rnorm = rnorm + r(k)*r(k)
+    end do
+    rnorm = sqrt(rnorm)
+    if (rnorm .le. 1.0d-14*bnorm) exit
+    call fire_jacobian_t(p, z3)
+    do i = 1, natom
+      do a = 1, 3
+        z3(3*(i-1)+a) = z3(3*(i-1)+a)*dble(winv(i))
+      end do
+    end do
+    call fire_jacobian(z3, ap)
+    pap = 0.0d0
+    do k = 1, n
+      pap = pap + p(k)*ap(k)
+    end do
+    if (pap .le. 0.0d0) exit
+    alpha_cg = rz/pap
+    do k = 1, n
+      lambda(k) = lambda(k) + alpha_cg*p(k)
+      r(k) = r(k) - alpha_cg*ap(k)
+    end do
+    do k = 1, n
+      zr(k) = r(k)/diag(k)
+    end do
+    rz_new = 0.0d0
+    do k = 1, n
+      rz_new = rz_new + r(k)*zr(k)
+    end do
+    beta = rz_new/rz
+    rz = rz_new
+    do k = 1, n
+      p(k) = zr(k) + beta*p(k)
+    end do
+    it = it + 1
+  end do
+  deallocate(r, zr, p, ap, diag, z3)
+end subroutine fire_solve
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_project_gradient
+!!-------------------------------------------------------------------------------
+!!  Projects dE/dx (d) exactly onto the tangent space of the active position
+!!  constraints in the mass-weighted metric: d <- d - J^T lambda with
+!!  (J W J^T) lambda = J W d, so that J W d = 0 afterwards. -W d is then the
+!!  constrained steepest-descent direction, and d vanishes at a constrained
+!!  minimum (the constraint reactions are removed), so the RMS force can meet
+!!  the tolerance. Rows from fire_constraint_rows at the current x.
 !!
-!!  apply_constraints already implements the mass-weighted projection needed by
-!!  the integrator. Apply it to a small virtual steepest-descent displacement and
-!!  recover the corresponding tangent gradient. The displacement is capped so
-!!  this remains a linear projection even when the initial force is very large.
+!!  This replaces a virtual steepest-descent step through apply_constraints,
+!!  which was far inside SHAKE's tolerance (about 1e-7 A against 5e-5 A): it
+!!  left gradients unprojected and amplified SHAKE's residual when it acted.
+!!  The unprojected constraint reactions corrupted FIRE's power and mixing, so
+!!  the descent stalled or (with constraints on bonds to polar hydrogens) drove
+!!  a hydrogen into the Coulomb singularity of a neighbouring acceptor.
 !!-------------------------------------------------------------------------------
-  integer, intent(out) :: niter
-  integer              :: i
-  real(8)               :: max_acceleration, projection_scale
+  real(8), allocatable :: wd(:), b(:), lambda(:), z(:)
+  integer :: i, a
 
-  niter = 0
-  if (shake_constraints+lincs_constraints+settle_constraints .eq. 0) return
-
-  max_acceleration = 0.0d0
+  allocate(wd(nat3), b(fire_nc), lambda(fire_nc), z(nat3), stat=alloc_status)
+  call check_alloc('FIRE gradient projection')
   do i = 1, natom
-    max_acceleration = max(max_acceleration, &
-      maxval(abs(d(3*i-2:3*i)))*winv(i))
+    do a = 1, 3
+      wd(3*(i-1)+a) = d(3*(i-1)+a)*dble(winv(i))
+    end do
   end do
-  if (max_acceleration .le. 0.0d0) return
-
-  ! Normally use a 1e-6 virtual time factor, but cap the largest unconstrained
-  ! trial displacement at 1e-4 A for highly strained starting structures.
-  projection_scale = min(1.0d-6, 1.0d-4/max_acceleration)
-  xx(1:nat3) = x(1:nat3)
-  do i = 1, natom
-    xx(3*i-2:3*i) = x(3*i-2:3*i) &
-                    - projection_scale*winv(i)*d(3*i-2:3*i)
-  end do
-  call apply_constraints(x, xx, niter)
-  do i = 1, natom
-    d(3*i-2:3*i) = -(xx(3*i-2:3*i)-x(3*i-2:3*i)) &
-                    /(projection_scale*winv(i))
-  end do
+  call fire_jacobian(wd, b)
+  call fire_solve(b, lambda)
+  call fire_jacobian_t(lambda, z)
+  d(1:nat3) = d(1:nat3) - z(1:nat3)
+  deallocate(wd, b, lambda, z)
 end subroutine fire_project_gradient
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_project_velocity
+!!-------------------------------------------------------------------------------
+!!  RATTLE's velocity step: v <- v - W J^T mu with (J W J^T) mu = J v, so the
+!!  velocities are tangent to the constraints at the current x. Removes the
+!!  constraint solver's tolerance residual from (x_new - x_old)/dt, which would
+!!  otherwise enter FIRE's power P = F.v.
+!!-------------------------------------------------------------------------------
+  real(8), allocatable :: b(:), mu(:), z(:)
+  integer :: i, a
+
+  allocate(b(fire_nc), mu(fire_nc), z(nat3), stat=alloc_status)
+  call check_alloc('FIRE velocity projection')
+  call fire_jacobian(v(1:nat3), b)
+  call fire_solve(b, mu)
+  call fire_jacobian_t(mu, z)
+  do i = 1, natom
+    do a = 1, 3
+      v(3*(i-1)+a) = v(3*(i-1)+a) - dble(winv(i))*z(3*(i-1)+a)
+    end do
+  end do
+  deallocate(b, mu, z)
+end subroutine fire_project_velocity
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_freeze_begin
+!!-------------------------------------------------------------------------------
+!!  minimize_freeze_qatoms: frozen Q-atoms get zero inverse mass, so neither the
+!!  constraint solver nor the projections move them, and SHAKE constraints
+!!  between two frozen atoms (which cannot change) are dropped for the descent.
+!!  LINCS and SETTLE fix their masses at setup, so a Q-atom in one of their
+!!  constraints cannot be frozen. Master node only; undone by fire_freeze_end.
+!!-------------------------------------------------------------------------------
+  integer :: i, k, mol, ic, nkeep
+
+  if (lincs_is_active() .and. allocated(fire_lincs_i)) then
+    do k = 1, size(fire_lincs_i)
+      if (iqatom(fire_lincs_i(k)) .ne. 0 .or. iqatom(fire_lincs_j(k)) .ne. 0) then
+        call die('minimize_freeze_qatoms: a Q-atom is in a LINCS constraint (use SHAKE)')
+      end if
+    end do
+  end if
+  if (settle_is_active()) then
+    do i = nat_solute+1, natom
+      if (iqatom(i) .ne. 0) then
+        call die('minimize_freeze_qatoms: a Q-atom is in a SETTLE water (use SHAKE)')
+      end if
+    end do
+  end if
+
+  allocate(fire_frozen_winv(natom), stat=alloc_status)
+  call check_alloc('FIRE frozen inverse masses')
+  fire_frozen_winv(1:natom) = winv(1:natom)
+  do i = 1, natom
+    if (iqatom(i) .ne. 0) winv(i) = 0.0
+  end do
+
+  call move_alloc(shake_mol, fire_frozen_shake_mol)
+  fire_frozen_shake_constraints = shake_constraints
+  allocate(shake_mol(shake_molecules), stat=alloc_status)
+  call check_alloc('FIRE frozen shake set')
+  shake_constraints = 0
+  do mol = 1, shake_molecules
+    nkeep = 0
+    do ic = 1, fire_frozen_shake_mol(mol)%nconstraints
+      if (iqatom(fire_frozen_shake_mol(mol)%bond(ic)%i) .ne. 0 .and. &
+          iqatom(fire_frozen_shake_mol(mol)%bond(ic)%j) .ne. 0) cycle
+      nkeep = nkeep + 1
+    end do
+    allocate(shake_mol(mol)%bond(nkeep), stat=alloc_status)
+    call check_alloc('FIRE frozen shake bonds')
+    shake_mol(mol)%nconstraints = 0
+    do ic = 1, fire_frozen_shake_mol(mol)%nconstraints
+      if (iqatom(fire_frozen_shake_mol(mol)%bond(ic)%i) .ne. 0 .and. &
+          iqatom(fire_frozen_shake_mol(mol)%bond(ic)%j) .ne. 0) cycle
+      shake_mol(mol)%nconstraints = shake_mol(mol)%nconstraints + 1
+      shake_mol(mol)%bond(shake_mol(mol)%nconstraints) = fire_frozen_shake_mol(mol)%bond(ic)
+    end do
+    shake_constraints = shake_constraints + nkeep
+  end do
+end subroutine fire_freeze_begin
+
+
+!-------------------------------------------------------------------------------
+subroutine fire_freeze_end
+!!  Restores the SHAKE set and the inverse masses parked by fire_freeze_begin.
+  integer :: mol
+
+  do mol = 1, shake_molecules
+    deallocate(shake_mol(mol)%bond)
+  end do
+  deallocate(shake_mol)
+  call move_alloc(fire_frozen_shake_mol, shake_mol)
+  shake_constraints = fire_frozen_shake_constraints
+  winv(1:natom) = fire_frozen_winv(1:natom)
+  deallocate(fire_frozen_winv)
+end subroutine fire_freeze_end
 
 
 !-------------------------------------------------------------------------------
@@ -5322,11 +5616,12 @@ subroutine fire_descend
 !!  every uphill event (F4), so the step size adapts to the local curvature with
 !!  no line search at all.
 !!-------------------------------------------------------------------------------
-  integer              :: i, i3, iter, n_pos, niter, n_rebuild
+  integer              :: i, i3, k, iter, n_pos, niter, n_rebuild
   real(8)              :: dt_fire, dt_max, dt_floor, alpha
   real(8)              :: power, vnorm, fnorm, fsq, frms, fmax
   real(8)              :: fi, vscale, dxnorm, dxi(3), dmax
-  logical              :: converged, need_rebuild
+  logical              :: converged, need_rebuild, frozen
+  integer              :: mobile3
   real(8), allocatable :: x_ref(:)
 
   ! Q's internal time unit: dt = FS_TO_INTERNAL * (step size in fs)
@@ -5342,6 +5637,17 @@ subroutine fire_descend
 
   allocate(x_ref(nat3), stat=alloc_status)
   call check_alloc('FIRE reference coordinates')
+
+  ! Frozen Q-atoms: zero inverse mass for the descent (fire_freeze_begin), and
+  ! no part in the RMS and maximum force.
+  mobile3 = nat3
+  if (min_freeze_qatoms) then
+    if (nodeid .eq. 0) call fire_freeze_begin
+    mobile3 = 0
+    do i = 1, natom
+      if (iqatom(i) .eq. 0) mobile3 = mobile3 + 3
+    end do
+  end if
 
   ! FIRE starts from rest.
   v(1:nat3) = 0.0d0
@@ -5397,21 +5703,39 @@ subroutine fire_descend
     call pot_energy
 
     if (nodeid .eq. 0) then
-      call fire_project_gradient(niter)
+      ! NaN guard, then the frozen atoms' gradients (they never move) are
+      ! dropped and d is projected exactly onto the constraints in force.
+      do i = 1, nat3
+        if (d(i) .ne. d(i)) d(i) = 0.0d0
+      end do
+      if (min_freeze_qatoms) then
+        do i = 1, natom
+          if (iqatom(i) .ne. 0) d(3*i-2:3*i) = 0.0d0
+        end do
+      end if
+      if (shake_constraints+lincs_constraints+settle_constraints .gt. 0) then
+        call fire_constraint_rows
+        call fire_project_gradient
+      end if
 
       ! d holds the constraint-projected gradient dE/dx, so the force is F = -d.
+      ! RMS and maximum over the mobile atoms.
       fsq  = 0.0d0
       fmax = 0.0d0
-      do i = 1, nat3
-        fi = d(i)
-        if (fi .ne. fi) then          ! NaN guard
-          d(i) = 0.0d0
-          fi   = 0.0d0
+      do i = 1, natom
+        i3 = 3*(i-1)
+        frozen = min_freeze_qatoms .and. iqatom(i) .ne. 0
+        if (frozen) then
+          d(i3+1:i3+3) = 0.0d0
+          cycle
         end if
-        fsq = fsq + fi*fi
-        if (abs(fi) .gt. fmax) fmax = abs(fi)
+        do k = 1, 3
+          fi = d(i3+k)
+          fsq = fsq + fi*fi
+          if (abs(fi) .gt. fmax) fmax = abs(fi)
+        end do
       end do
-      frms = sqrt(fsq/real(nat3, 8))
+      frms = sqrt(fsq/real(max(mobile3, 1), 8))
 
       if (mod(iter-1, 50) .eq. 0) then
         write(*,301) iter, E%potential, frms, fmax, dt_fire/FS_TO_INTERNAL, alpha
@@ -5461,6 +5785,7 @@ subroutine fire_descend
         v(1:nat3) = 0.0d0
       end if
 
+      xx(1:nat3) = x(1:nat3)
       ! --- MD: semi-implicit Euler, displacement capped per atom.
       ! The paper suggests equalising the masses so every degree of freedom
       ! shares one velocity scale. We keep the true masses instead: SHAKE
@@ -5491,7 +5816,6 @@ subroutine fire_descend
           v(i3+1:i3+3) = dxi(1:3)/dt_fire
         end if
 
-        xx(i3+1:i3+3) = x(i3+1:i3+3)
         x(i3+1:i3+3)  = x(i3+1:i3+3) + dxi(1:3)
       end do
 
@@ -5499,6 +5823,8 @@ subroutine fire_descend
       if (shake_constraints+lincs_constraints+settle_constraints .gt. 0) then
         call apply_constraints(xx, x, niter)
         v(1:nat3) = (x(1:nat3) - xx(1:nat3))/dt_fire
+        call fire_constraint_rows
+        call fire_project_velocity
       end if
     end if
 
@@ -5527,6 +5853,7 @@ subroutine fire_descend
     write(*,*)
   end if
 
+  if (min_freeze_qatoms .and. nodeid .eq. 0) call fire_freeze_end
   deallocate(x_ref)
 
 end subroutine fire_descend
@@ -5821,6 +6148,17 @@ subroutine md_run
     if (nodeid .eq. 0) then
       write(*,'(a,es14.4)') 'Phase 2 final total energy:  ', E%potential
       write(*,*)
+      ! watpol adds to wshell%avtheta/avn_insh at every pot_energy call and
+      ! divides by itdis_update at every itdis_update-th MD step. Clear the
+      ! sums so that the minimizer's phase-2 calls are not counted into the
+      ! first average (they made it (n+100)/100 times too large). watpol
+      ! runs on the master only, so the sums live there. FIRE saves and
+      ! restores this state itself.
+      if (allocated(wshell)) then
+        wshell(:)%avtheta = 0.0
+        wshell(:)%avn_insh = 0.0
+      end if
+      write(*,'(a)') 'Water polarisation averages reset after the minimization.'
     end if
   end if
 
@@ -18143,6 +18481,7 @@ subroutine watpol
   integer                                         :: iw,is,i,i3,il,jl,jw,imin,jmin
   real(8)                                         :: dr,rw,rshell,rm,rc,scp
   real(8)                                         :: tmin,arg,avtdum,dv,f0
+  real(8)                                         :: pc(3),pm(3),lc,lm
   real(8), save                                   :: f1(9),f2(3)
   real(8), save                                   :: rmu(3),rcu(3)
 
@@ -18275,24 +18614,55 @@ subroutine watpol
       scp = rmu(1)*rcu(1)+rmu(2)*rcu(2)+rmu(3)*rcu(3)
       if ( scp .gt.  1.0 ) scp =  1.0
       if ( scp .lt. -1.0 ) scp = -1.0
-      f0 = sin ( acos(scp) )
-      if ( abs(f0) .lt. 1.e-12 ) f0 = 1.e-12
-      f0 = -1.0 / f0
-      f0 = dv*f0
+      ! pc, pm: the components of rcu and rmu perpendicular to the other;
+      ! both have length sin(theta).
+      pc(1) = rcu(1)-rmu(1)*scp
+      pc(2) = rcu(2)-rmu(2)*scp
+      pc(3) = rcu(3)-rmu(3)*scp
+      pm(1) = rmu(1)-rcu(1)*scp
+      pm(2) = rmu(2)-rcu(2)*scp
+      pm(3) = rmu(3)-rcu(3)*scp
+      lc = sqrt ( pc(1)*pc(1) + pc(2)*pc(2) + pc(3)*pc(3) )
 
-      f1(1) = -2.*(rcu(1)-rmu(1)*scp)/rm
-      f1(2) = -2.*(rcu(2)-rmu(2)*scp)/rm
-      f1(3) = -2.*(rcu(3)-rmu(3)*scp)/rm
-      f1(4) =     (rcu(1)-rmu(1)*scp)/rm
-      f1(5) =     (rcu(2)-rmu(2)*scp)/rm
-      f1(6) =     (rcu(3)-rmu(3)*scp)/rm
-      f1(7) =     (rcu(1)-rmu(1)*scp)/rm
-      f1(8) =     (rcu(2)-rmu(2)*scp)/rm
-      f1(9) =     (rcu(3)-rmu(3)*scp)/rm
+      if ( lc .lt. 1.0d-4 ) then
+        ! Near theta = 0 or pi, sin(acos(scp)) loses the angle (relative
+        ! error about 1e-16/theta**2) while pc and pm keep it, and the old
+        ! 1e-12 clamp inflated the force by up to 1e4, enough to make
+        ! SETTLE or SHAKE fail. Divide each vector by its own length: the
+        ! force is dv/rm and dv/rc along unit vectors. A vector of length
+        ! zero gives no force.
+        lm = sqrt ( pm(1)*pm(1) + pm(2)*pm(2) + pm(3)*pm(3) )
+        if ( lc .gt. 0.0d0 ) then
+          pc(:) = pc(:)/lc
+        else
+          pc(:) = 0.0d0
+        end if
+        if ( lm .gt. 0.0d0 ) then
+          pm(:) = pm(:)/lm
+        else
+          pm(:) = 0.0d0
+        end if
+        f0 = -dv
+      else
+        f0 = sin ( acos(scp) )
+        if ( abs(f0) .lt. 1.e-12 ) f0 = 1.e-12
+        f0 = -1.0 / f0
+        f0 = dv*f0
+      end if
 
-      f2(1) = ( rmu(1)-rcu(1)*scp)/rc
-      f2(2) = ( rmu(2)-rcu(2)*scp)/rc
-      f2(3) = ( rmu(3)-rcu(3)*scp)/rc
+      f1(1) = -2.*pc(1)/rm
+      f1(2) = -2.*pc(2)/rm
+      f1(3) = -2.*pc(3)/rm
+      f1(4) =     pc(1)/rm
+      f1(5) =     pc(2)/rm
+      f1(6) =     pc(3)/rm
+      f1(7) =     pc(1)/rm
+      f1(8) =     pc(2)/rm
+      f1(9) =     pc(3)/rm
+
+      f2(1) = pm(1)/rc
+      f2(2) = pm(2)/rc
+      f2(3) = pm(3)/rc
 
       d(i3+1) = d(i3+1) + f0 * ( f1(1) + f2(1) )
       d(i3+2) = d(i3+2) + f0 * ( f1(2) + f2(2) )
