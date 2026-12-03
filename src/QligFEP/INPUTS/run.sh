@@ -152,8 +152,8 @@ fi
 #RUN_FILES
 timeout 3m QFEP < qfep.inp > qfep.out || [ $? -eq 124 ]
 
-# qdyn's serial abort still exits 0, so a completed run is confirmed by "terminated normally" in
-# its log, not by the exit code. Failing here also stops FEP N+1 from starting on a bad eq5.re.
+# A completed run is confirmed by "terminated normally" in every qdyn log, whatever the exit
+# codes were. Failing here also stops FEP N+1 from starting on a bad eq5.re.
 incomplete=""
 logs_to_check=(md*.log)  # only the first FEP equilibrates; later ones inherit eq5.re
 if [ $index -lt 1 ]; then

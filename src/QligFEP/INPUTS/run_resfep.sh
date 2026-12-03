@@ -153,7 +153,7 @@ else
 #RUN_2_FILES
 fi
 
-# qdyn's serial abort still exits 0, so check every production window before qfep
+# qdyn's exit code is not relied on: check every production window before qfep
 # consumes its energy files and before any stage-local cleanup can run.
 production_logs=(md_${stage}_*.log)
 validate_qdyn_logs \
