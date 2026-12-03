@@ -140,6 +140,9 @@ def render_local_run(config: LocalRunConfig) -> str:
     cp $inputfiles/md*.inp .
     cp $inputfiles/*.top .
     cp $inputfiles/qfep.inp .
+    # qfep.inp is written with kT of the first temperature; set it for this one (line 3: "kT bins").
+    kT=$(awk -v T="$temperature" 'BEGIN {{printf "%.3f", 0.0019872041 * T}}')
+    sed -i "" "3s/^[0-9.]*/$kT/" qfep.inp
     cp $inputfiles/$fepfile .
 
     if [ $index -lt 1 ]; then

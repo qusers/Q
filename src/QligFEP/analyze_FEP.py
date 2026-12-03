@@ -35,6 +35,7 @@ class FepReader:
         mapping_json: str,
         n_lambdas: Optional[int] = None,
         allow_missing_edges: bool = False,
+        temperature: Optional[str] = None,
     ) -> None:
         """Initialize the FEP reader class. This class will store the FEP information inside
         `self.data` and will be used to analyze the results & generate plots.
@@ -48,7 +49,10 @@ class FepReader:
             allow_missing_edges: if True, will not raise an error if FEP directories are missing. Defaults to False.
                 Skipped edges are also appeded to self.ignored_edges list to help user differ between crashes and
                 missing data.
+            temperature: name of the temperature directory to analyze (e.g. "298"). Needed when the
+                perturbations were run at more than one temperature. Defaults to None.
         """
+        self.temperature = None if temperature is None else str(temperature)
         self._load_mapping_json(mapping_json)
         self.n_lambdas = n_lambdas
         self.allow_missing_edges = allow_missing_edges
@@ -80,6 +84,27 @@ class FepReader:
                 f"{', '.join(self.data['result'].keys())}"
             )
             raise ValueError()
+
+    def _select_temperature(self, stage_dir: Path) -> str:
+        """Name of the temperature directory to analyze under ``stage_dir``.
+
+        One analysis covers one temperature: with several, taking whichever comes first would
+        report an arbitrary one without saying so.
+        """
+        available = sorted(d.name for d in stage_dir.glob("*") if d.is_dir())
+        if self.temperature is not None:
+            if self.temperature not in available:
+                raise FileNotFoundError(
+                    f"No temperature directory {self.temperature!r} in {stage_dir}; found: "
+                    f"{', '.join(available) or 'none'}"
+                )
+            return self.temperature
+        if len(available) > 1:
+            raise ValueError(
+                f"{stage_dir} holds several temperatures ({', '.join(available)}). "
+                "Pick one with --temperature."
+            )
+        return available[0]
 
     def _lig_names_from_FEPdir(self, fep_name: str):
         ligands = fep_name.removeprefix("FEP_")
@@ -147,7 +172,7 @@ class FepReader:
                 logger.warning(f"Multiple FEP files found in {fep}: {fep_files}!! Using the first...")
             fep_stage = fep_stages[0]
 
-            temperature = [d for d in (_dir / fep_stage).glob("*") if d.is_dir()][0].name
+            temperature = self._select_temperature(_dir / fep_stage)
             replicates = len([d for d in (_dir / fep_stage / temperature).iterdir() if d.is_dir()])
 
             inputs = sorted(_dir.glob("inputfiles/md*.inp"))
@@ -614,6 +639,17 @@ def parse_arguments() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "-T",
+        "--temperature",
+        dest="temperature",
+        required=False,
+        default=None,
+        help=(
+            "Temperature directory to analyze (e.g. 298). Only needed when the perturbations were run "
+            "at more than one temperature (setupFEP -T T1,T2)."
+        ),
+    )
+    parser.add_argument(
         "--qc",
         action="store_true",
         help="Generate FEP replicate and cycle-closure quality-control CSV files.",
@@ -640,6 +676,7 @@ def main(args: argparse.Namespace):
         mapping_json=args.json_file,
         n_lambdas=args.n_lambdas,
         allow_missing_edges=args.allow_missing,
+        temperature=getattr(args, "temperature", None),
     )
     fep_reader.read_perturbations(add_run_data=not args.no_run_data)
     fep_reader.load_new_system(system=args.protein_dir)
