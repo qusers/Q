@@ -278,7 +278,10 @@ void Context::init_masses(const ParseResult& parsed) {
         // hydrogens that exist in one state only do not make it too light for the other.
         int kept_heavier = 0;
         for (int i = 0; i < n_atoms_solute; i++) {
-            const double give = std::min(given[i][0], given[i][1]);
+            // An atom that exists in one state only takes the mass of that state.
+            const double give = real_in[i] == 1   ? given[i][0]
+                                : real_in[i] == 2 ? given[i][1]
+                                                  : std::min(given[i][0], given[i][1]);
             if (given[i][2] - give > 1e-9) {
                 kept_heavier++;
                 printf("HMR: atom %d carries hydrogens of one FEP state only; mass %.3f instead of %.3f\n", i + 1,
