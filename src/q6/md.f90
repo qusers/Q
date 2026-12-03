@@ -4941,6 +4941,11 @@ subroutine maxwell
     kT = boltz*Tmaxw
 
     do i=1,natom
+      ! GCMC ghost waters stay at rest
+      if (gcmc_ghost_atom(i)) then
+        v(3*i-2:3*i) = 0.0d0
+        cycle
+      end if
       sd = sqrt (kT/iaclib(iac(i))%mass)
       do j=1,3
         call gauss (zero,sd,vg,iseed)
@@ -5648,6 +5653,8 @@ subroutine fire_descend
       if (iqatom(i) .eq. 0) mobile3 = mobile3 + 3
     end do
   end if
+  ! GCMC ghost waters (9 coordinates each) have no forces and do not count.
+  if (use_gcmc) mobile3 = mobile3 - 9*gcmc_n_ghost
 
   ! FIRE starts from rest.
   v(1:nat3) = 0.0d0
@@ -6003,7 +6010,7 @@ subroutine md_run
           if (d(i3+3) .ne. d(i3+3)) d(i3+3) = 0.0
         end do
 
-        min_grms = sqrt(dot_product(d(1:nat3), d(1:nat3))/nat3)
+        min_grms = sqrt(dot_product(d(1:nat3), d(1:nat3))/(nat3 - 9*gcmc_n_ghost))
 
         if (mod(min_iter, 500) .eq. 1 .or. min_iter .eq. 1) then
           write(*,130) min_iter, E%p%bond + E%p%angle + E%p%torsion, &
@@ -6095,7 +6102,7 @@ subroutine md_run
           end do
         end do
 
-        min_grms = sqrt(dot_product(d(1:nat3), d(1:nat3))/nat3)
+        min_grms = sqrt(dot_product(d(1:nat3), d(1:nat3))/(nat3 - 9*gcmc_n_ghost))
 
         if (mod(min_iter, 500) .eq. 1 .or. min_iter .eq. 1) then
           write(*,131) min_iter, E%potential, min_grms, min_alpha
@@ -18028,6 +18035,7 @@ subroutine stop_cm_translation
     vcm(i) = 0.0
   end do
   do i=1,natom
+    if (gcmc_ghost_atom(i)) cycle   ! GCMC ghost waters are not part of the system
     rmass = iaclib(iac(i))%mass
     totmass=totmass+rmass
     do j=1,3
@@ -18043,6 +18051,7 @@ subroutine stop_cm_translation
 
   ! update v
   do i=1,natom
+    if (gcmc_ghost_atom(i)) cycle
     do j=1,3
       k=(i-1)*3+j
       v(k)=v(k)-vcm(j)
@@ -19595,6 +19604,26 @@ logical function gcmc_in_region(iw)
   dr(:) = x(i3+1:i3+3) - gcmc_center(:)
   gcmc_in_region = dot_product(dr, dr) < gcmc_radius*gcmc_radius
 end function gcmc_in_region
+
+
+logical function gcmc_ghost_atom(i)
+!!  True for an atom of a GCMC ghost water. Before gcmc_init has set the water
+!!  states, as when the initial velocities of a fresh start are drawn, the
+!!  ghosts are the last pool waters of the topology, which gcmc_init will make
+!!  them; a restart file with a GCMC record has already set the states.
+  integer, intent(in) :: i
+  integer :: iw
+
+  gcmc_ghost_atom = .false.
+  if (.not. use_gcmc) return
+  if (i <= nat_solute .or. i > nat_solute + 3*nwat) return
+  iw = (i - nat_solute - 1)/3 + 1
+  if (allocated(gcmc_state)) then
+    gcmc_ghost_atom = gcmc_state(iw) == GCMC_GHOST
+  else
+    gcmc_ghost_atom = iw > nwat - gcmc_pool
+  end if
+end function gcmc_ghost_atom
 
 
 subroutine gcmc_set_water(iw, on)
