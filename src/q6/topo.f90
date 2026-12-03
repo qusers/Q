@@ -1198,7 +1198,8 @@ subroutine topo_save(name)
   write(u, '(2i8,a)') nimpcod, imp_type, &
     ' = No. of improper codes, type (1=harmonic,2=periodic). Parameters:'
   DO i = 1, nimpcod
-    write(u, '(i5,f10.3,1x,f10.3)') i, implib(i)
+    !four decimals for the force constant: a third of a SMIRNOFF improper constant needs them
+    write(u, '(i5,f10.4,1x,f10.3)') i, implib(i)
   enddo
   write(*, 20) nimpcod
 
