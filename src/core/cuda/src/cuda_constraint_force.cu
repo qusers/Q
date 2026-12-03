@@ -1,3 +1,6 @@
+#include <cmath>
+#include <cstdio>
+
 #include "cuda_constraint_force.cuh"
 #include "cuda_lincs.cuh"
 #include "cuda_settle.cuh"
@@ -14,6 +17,41 @@ std::unique_ptr<ConstraintForce> get_constraint_force_by_name(const std::string&
         return std::make_unique<CudaSettle>();
     }
     return nullptr;
+}
+
+// A constrained bond of the starting structure further than this from its length is reported (A).
+constexpr double kStartBondWarning = 0.1;
+
+// The first constraint pass moves every constrained bond to its length without a message.
+// List the bonds it has to move far, so that a bad input structure is seen.
+void report_start_bonds(Context& ctx, const ConstraintData& data) {
+    if (data.n_constraints == 0) return;
+
+    ctx.coords->download();
+    const coord_t* coords = ctx.coords->cpu_data_p;
+    const ConstraintBond* bonds = data.constraint_bonds->cpu_data_p;
+
+    int n_reported = 0;
+    for (int b = 0; b < data.n_constraints; b++) {
+        const int ai = bonds[b].ai - 1;
+        const int aj = bonds[b].aj - 1;
+        const double dx = coords[ai].x - coords[aj].x;
+        const double dy = coords[ai].y - coords[aj].y;
+        const double dz = coords[ai].z - coords[aj].z;
+        const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        const double d0 = std::sqrt(bonds[b].dist2);
+
+        if (!(std::fabs(d - d0) <= kStartBondWarning)) {
+            printf("WARNING: starting structure: constrained bond %d-%d is %.3f A, its length is %.3f A\n", ai + 1, aj + 1, d, d0);
+            n_reported++;
+        }
+    }
+    if (n_reported > 0) {
+        printf(
+            "WARNING: %d constrained bonds of the starting structure are more than %.2f A from their length. "
+            "They are moved to it now; check the input structure.\n",
+            n_reported, kStartBondWarning);
+    }
 }
 
 }  // namespace
@@ -102,6 +140,7 @@ void CudaConstraintForce::apply(Context& ctx, HostDeviceBuffer<coord_t>& xcoords
 }
 
 void CudaConstraintForce::initial_constraint(Context& ctx) {
+    report_start_bonds(ctx, data_);
     if (common_constraint_force_) {
         common_constraint_force_->initial_constraint(ctx);
     } else {

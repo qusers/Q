@@ -27,7 +27,9 @@ class CudaShake final : public ConstraintForce {
     void init_backend(Context& ctx) override;
 
    private:
-    void apply_to(Context& ctx, coord_t* d_coords, coord_t* d_xcoords);
+    // limit_correction = false lets one correction be larger than the reference bond vector.
+    // Only the repair of the starting structure needs that.
+    void apply_to(Context& ctx, coord_t* d_coords, coord_t* d_xcoords, bool limit_correction = true);
 
     bool is_init_backend = false;
     bool serial_q_molecules_ = false;

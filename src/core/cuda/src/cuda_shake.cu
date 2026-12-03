@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <unordered_map>
 
@@ -22,7 +23,7 @@ __global__ void calc_h_star_shake_kernel(
     int n_shake_networks,
     ShakeNetwork* networks,
     coord_t* coords,
-    coord_t* xcoords, int* failed) {
+    coord_t* xcoords, int* failed, double max_scale) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= n_shake_networks) return;
 
@@ -79,7 +80,7 @@ __global__ void calc_h_star_shake_kernel(
             const double center_scale = corr * network.center_winv;
             const double hydrogen_scale = corr * network.hydrogen_winv[i];
 
-            if (!isfinite(corr) || !isfinite(center_scale) || !isfinite(hydrogen_scale) || fabs(center_scale) > kMaxShakeCorrectionScale || fabs(hydrogen_scale) > kMaxShakeCorrectionScale) {
+            if (!isfinite(corr) || !isfinite(center_scale) || !isfinite(hydrogen_scale) || fabs(center_scale) > max_scale || fabs(hydrogen_scale) > max_scale) {
                 continue;
             }
 
@@ -152,7 +153,7 @@ __global__ void fallback_shake_fused_kernel(
     coord_t* coords,
     coord_t* xcoords,
     double* winv,
-    int* unconverged) {
+    int* unconverged, double max_scale) {
     cg::grid_group grid = cg::this_grid();
     const int tid = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -200,8 +201,8 @@ __global__ void fallback_shake_fused_kernel(
                         const bool valid_correction = isfinite(corr) &&
                                                       isfinite(ai_scale) &&
                                                       isfinite(aj_scale) &&
-                                                      fabs(ai_scale) <= kMaxShakeCorrectionScale &&
-                                                      fabs(aj_scale) <= kMaxShakeCorrectionScale;
+                                                      fabs(ai_scale) <= max_scale &&
+                                                      fabs(aj_scale) <= max_scale;
 
                         if (valid_correction) {
                             coords[ai].x += xxij_x * ai_scale;
@@ -454,7 +455,7 @@ void CudaShake::initial_constraint(Context& ctx) {
     auto* d_xcoords = xcoords.gpu_data_p;
 
     check_cuda(cudaMemcpy(d_xcoords, d_coords, ctx.n_atoms * sizeof(coord_t), cudaMemcpyDeviceToDevice));
-    apply_to(ctx, d_coords, d_xcoords);
+    apply_to(ctx, d_coords, d_xcoords, false);
 
     ctx.coords->download();
 
@@ -511,13 +512,14 @@ void CudaShake::init_from_bonds(Context& ctx, const std::vector<ConstraintBond>&
     is_init_backend = true;
 }
 
-void CudaShake::apply_to(Context& ctx, coord_t* d_coords, coord_t* d_xcoords) {
+void CudaShake::apply_to(Context& ctx, coord_t* d_coords, coord_t* d_xcoords, bool limit_correction) {
+    double max_scale = limit_correction ? kMaxShakeCorrectionScale : std::numeric_limits<double>::max();
     serial_q_solver_.apply(d_coords, d_xcoords, ctx.winv->gpu_data_p);
 
     if (shake_networks->length > 0) {
         const int grid_blocks = (shake_networks->length + kShakeThreads - 1) / kShakeThreads;
         shake_network_failed->zero();
-        calc_h_star_shake_kernel<<<grid_blocks, kShakeThreads>>>(shake_networks->length, shake_networks->gpu_data_p, d_coords, d_xcoords, shake_network_failed->gpu_data_p);
+        calc_h_star_shake_kernel<<<grid_blocks, kShakeThreads>>>(shake_networks->length, shake_networks->gpu_data_p, d_coords, d_xcoords, shake_network_failed->gpu_data_p, max_scale);
         check_cuda(cudaGetLastError());
         shake_network_failed->download();
 
@@ -536,6 +538,7 @@ void CudaShake::apply_to(Context& ctx, coord_t* d_coords, coord_t* d_xcoords) {
             &d_xcoords,
             &ctx.winv->gpu_data_p,
             &fallback_unconverged->gpu_data_p,
+            &max_scale,
         };
         dim3 grid(fallback_coop_blocks), block(kShakeThreads);
         check_cuda(cudaLaunchCooperativeKernel((void*)fallback_shake_fused_kernel, grid, block, args));
