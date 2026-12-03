@@ -2635,6 +2635,16 @@ subroutine init_nodes
       sc_lookup(nqat,natyps+nqat,nstates), &
       stat=alloc_status)
     call check_alloc('Q-atom arrays')
+  else
+    ! Without an FEP file get_fep never runs, so rank 0 has not allocated these
+    ! arrays. Give it the same empty arrays as the other ranks: the broadcasts
+    ! below take size() of them, which is undefined for an unallocated array.
+    if (.not. allocated(iqseq)) allocate(iqseq(nqat))
+    if (.not. allocated(qiac)) allocate(qiac(nqat,nstates))
+    if (.not. allocated(qcrg)) allocate(qcrg(nqat,nstates))
+    if (.not. allocated(qavdw)) allocate(qavdw(nqlib,nljtyp))
+    if (.not. allocated(qbvdw)) allocate(qbvdw(nqlib,nljtyp))
+    if (.not. allocated(sc_lookup)) allocate(sc_lookup(nqat,natyps+nqat,nstates))
   end if
 
   !Broadcast sc_lookup(nqat,natyps+nqat,nstates)
