@@ -477,6 +477,60 @@ def test_ghost_waters_do_not_change_the_dynamics(water_system, tmp_path):
     assert states.count(0) == POOL and states[-POOL:] == [0] * POOL
 
 
+def test_ghost_waters_do_not_change_a_fresh_start(water_system, tmp_path):
+    """Started from the topology, a pooled system must reproduce the plain one.
+
+    A fresh start draws Maxwell velocities, removes the centre-of-mass motion
+    and minimises with FIRE before the dynamics. Ghosts must take no part in
+    any of it: if their mass enters the centre-of-mass correction the real
+    atoms keep a net momentum, and if their coordinates enter the RMS force
+    FIRE converges at a different step. The printed output is compared as
+    text, because both errors are smaller than the tolerances of the test
+    above; with gfortran the two runs agree bit for bit.
+    """
+    fresh = "\n".join([
+        "random_seed               2718",
+        "initial_temperature       298",
+        "minimize                  on",
+        "minimize_method           fire",
+        "max_minimize_steps        3000",
+    ])
+    logs, finals = {}, {}
+    for kind, gcmc in (("plain", None), ("pooled", _gcmc_block(0.0, moves=0))):
+        workdir = tmp_path / kind
+        workdir.mkdir()
+        for name in ("cwt_water.top", "cwt.fep"):
+            shutil.copy(water_system[kind] / name, workdir / name)
+        logs[kind] = _run_qdyn(workdir, _water_input(steps=50, restart=None, md=fresh, gcmc=gcmc))
+        finals[kind] = _read_records(workdir / "final.re")
+
+    def minimisation(log: str) -> list[str]:
+        start = log.index("Energy Minimization (FIRE)")
+        return [line for line in log[start:].splitlines()[:400]
+                if re.match(r"\s*\d+\s+-?\d\.\d+E[-+]\d+\s", line) or "FIRE converged" in line]
+
+    def temperatures(log: str) -> list[str]:
+        return re.findall(r"^Temperature at step.*$|^\s+T_free_solute=.*$", log, re.M)
+
+    plain, pooled = logs["plain"], logs["pooled"]
+    assert re.search(rf"Ghost waters in the pool\s+=\s+{POOL}\b", pooled)
+    converged = [line for line in minimisation(plain) if "FIRE converged" in line]
+    assert len(converged) == 2, "both FIRE phases must converge for the step count to mean anything"
+    assert minimisation(pooled) == minimisation(plain)
+    assert len(temperatures(plain)) > 10
+    assert temperatures(pooled) == temperatures(plain)
+    assert _energy_summaries(pooled) == _energy_summaries(plain)
+
+    (nat3,) = struct.unpack_from("<i", finals["plain"][0])
+    for record, what in ((0, "coordinates"), (1, "velocities")):
+        real_atoms = struct.unpack_from(f"<{nat3}d", finals["pooled"][record], 4)
+        reference = struct.unpack_from(f"<{nat3}d", finals["plain"][record], 4)
+        assert real_atoms == reference, f"{what} of the real atoms differ"
+        ghosts = struct.unpack_from(f"<{9 * POOL}d", finals["pooled"][record], 4 + 8 * nat3)
+        if what == "velocities":
+            assert ghosts == (0.0,) * (9 * POOL), "ghosts must stay at rest"
+
+
 # -----------------------------------------------------------------------------
 # moves on real water
 # -----------------------------------------------------------------------------

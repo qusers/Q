@@ -28,7 +28,9 @@ coordinates, is not constrained by SETTLE and is not counted in any
 temperature. An insertion switches a ghost on at a random position and
 orientation in the region and gives it Maxwell-Boltzmann velocities; a deletion
 switches a water of the region off. A system with a ghost pool and no moves
-follows the system without the pool exactly.
+follows the system without the pool exactly, also from a fresh start: ghosts get
+no initial velocities, do not enter the removal of the centre-of-mass motion,
+and do not count in the RMS force on which the minimisers converge.
 
 The simulation volume is constant, so this is the μVT ensemble. Nothing in the
 algorithm needs a barostat. What does depend on the boundary is the value of B
@@ -165,6 +167,9 @@ restart file. A continuation reads them, and then ignores `pool`. Without a
   so use `constrain_solvent` (or give `constraint_algorithm`).
 - No sequence, atom, distance, angle or wall restraints on solvent atoms.
 - Not together with `[lambda_scaling]` (NEQ).
+- With `empty_start`, the waters that are switched off in the region have had
+  their share of the initial velocities and of the centre-of-mass correction,
+  so the remaining waters can keep a small net momentum.
 - The region has to lie inside the water sphere. A region that reaches the
   outer 3 Å gets a warning, because the polarisation restraints act there.
 
@@ -188,7 +193,9 @@ been checked for consistent bookkeeping.
 
 - a system with a ghost pool reproduces the system without one: energy
   summaries with the Q-atom energies, temperatures, coordinates and velocities
-  (with gfortran the two runs agree bit for bit, the energy file included);
+  (with gfortran the two runs agree bit for bit, the energy file included),
+  both continued from the same restart file and started from the topology with
+  new velocities and FIRE minimisation;
 - the energy that GCMC keeps after each batch equals the energy of the MD step,
   except on the steps where the polarisation restraint updates its average;
 - a solvent without interactions follows the Poisson distribution with mean
