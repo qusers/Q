@@ -594,9 +594,9 @@
     [impropers]
         -C    N     CA    H
         CA    C     +N    O
-        CE1   ND1   CG    HD1
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CG    ND1   CE1   HD1
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         head N
@@ -642,9 +642,9 @@
     [impropers]
         -C    N     CA    H
         CA    C     +N    O
-        CD2   NE2   CE1   HE2
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CE1   NE2   CD2   HE2
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         head N
@@ -692,10 +692,10 @@
     [impropers]
         -C    N     CA    H
         CA    C     +N    O
-        CE1   ND1   CG    HD1
-        CD2   NE2   CE1   HE2
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CG    ND1   CE1   HD1
+        CE1   NE2   CD2   HE2
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         head N
@@ -736,7 +736,7 @@
         C     O
     [impropers]
         CA    C     +N    O
-        -C    N     CA    CD
+        -C    N     CD    CA
     [connections]
         head N
         tail C
@@ -1028,12 +1028,12 @@
     [impropers]
         -C    N     CA    H
         CA    C     +N    O
-        CE2   CD2   CG    HD2
-        CD2   CE2   CZ    HE2
+        CG    CD2   CE2   HD2
+        CZ    CE2   CD2   HE2
         CE1   CZ    CE2   HZ
         CD1   CE1   CZ    HE1
-        CE1   CD1   CG    HD1
-        CB    CG    CD1   CD2
+        CG    CD1   CE1   HD1
+        CB    CG    CD2   CD1
     [connections]
         head N
         tail C
@@ -1071,7 +1071,7 @@
         C     O
     [impropers]
         CA    C     +N    O
-        -C    N     CA    CD
+        -C    N     CD    CA
     [connections]
         head N
         tail C
@@ -1202,10 +1202,10 @@
         CD1   NE1   CE2   HE1
         CE2   CZ2   CH2   HZ2
         CZ2   CH2   CZ3   HH2
-        CE3   CZ3   CH2   HZ3
-        CD2   CE3   CZ3   HE3
-        CG    CD1   HD1   NE1
-        CB    CG    CD1   CD2
+        CH2   CZ3   CE3   HZ3
+        CZ3   CE3   CD2   HE3
+        CG    CD1   NE1   HD1
+        CD1   CG    CB    CD2
     [connections]
         head N
         tail C
@@ -1258,11 +1258,11 @@
     [impropers]
         -C    N     CA    H
         CA    C     +N    O
-        CE2   CD2   CG    HD2
-        CD2   CE2   CZ    HE2
+        CG    CD2   CE2   HD2
+        CZ    CE2   CD2   HE2
         CD1   CE1   CZ    HE1
-        CE1   CD1   CG    HD1
-        CB    CG    CD1   CD2
+        CG    CD1   CE1   HD1
+        CB    CG    CD2   CD1
         CE1   CZ    CE2   OH
     [connections]
         head N
@@ -1701,9 +1701,9 @@
         C     O
     [impropers]
         CA    C     +N    O
-        CE1   ND1   CG    HD1
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CG    ND1   CE1   HD1
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         tail C
@@ -1751,9 +1751,9 @@
         C     O
     [impropers]
         CA    C     +N    O
-        CD2   NE2   CE1   HE2
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CE1   NE2   CD2   HE2
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         tail C
@@ -1803,10 +1803,10 @@
         C     O
     [impropers]
         CA    C     +N    O
-        CE1   ND1   CG    HD1
-        CD2   NE2   CE1   HE2
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CG    ND1   CE1   HD1
+        CE1   NE2   CD2   HE2
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         tail C
@@ -2058,12 +2058,12 @@
         C     O
     [impropers]
         CA    C     +N    O
-        CE2   CD2   CG    HD2
-        CD2   CE2   CZ    HE2
+        CG    CD2   CE2   HD2
+        CZ    CE2   CD2   HE2
         CE1   CZ    CE2   HZ
         CD1   CE1   CZ    HE1
-        CE1   CD1   CG    HD1
-        CB    CG    CD1   CD2
+        CG    CD1   CE1   HD1
+        CB    CG    CD2   CD1
     [connections]
         tail C
 *--------------------------------------------------------------------------------
@@ -2240,10 +2240,10 @@
         CD1   NE1   CE2   HE1
         CE2   CZ2   CH2   HZ2
         CZ2   CH2   CZ3   HH2
-        CE3   CZ3   CH2   HZ3
-        CD2   CE3   CZ3   HE3
-        CG    CD1   HD1   NE1
-        CB    CG    CD1   CD2
+        CH2   CZ3   CE3   HZ3
+        CZ3   CE3   CD2   HE3
+        CG    CD1   NE1   HD1
+        CD1   CG    CB    CD2
     [connections]
         tail C
 *--------------------------------------------------------------------------------
@@ -2298,11 +2298,11 @@
         C     O
     [impropers]
         CA    C     +N    O
-        CE2   CD2   CG    HD2
-        CD2   CE2   CZ    HE2
+        CG    CD2   CE2   HD2
+        CZ    CE2   CD2   HE2
         CD1   CE1   CZ    HE1
-        CE1   CD1   CG    HD1
-        CB    CG    CD1   CD2
+        CG    CD1   CE1   HD1
+        CB    CG    CD2   CD1
         CE1   CZ    CE2   OH
     [connections]
         tail C
@@ -2732,9 +2732,9 @@
     [impropers]
         -C    N     CA    H
         CA    C     O     OXT
-        CE1   ND1   CG    HD1
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CG    ND1   CE1   HD1
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         head N
@@ -2781,9 +2781,9 @@
     [impropers]
         -C    N     CA    H
         CA    C     O     OXT
-        CD2   NE2   CE1   HE2
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CE1   NE2   CD2   HE2
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         head N
@@ -2832,10 +2832,10 @@
     [impropers]
         -C    N     CA    H
         CA    C     O     OXT
-        CE1   ND1   CG    HD1
-        CD2   NE2   CE1   HE2
-        CG    CD2   HD2   NE2
-        HE1   CE1   ND1   NE2
+        CG    ND1   CE1   HD1
+        CE1   NE2   CD2   HE2
+        CG    CD2   NE2   HD2
+        HE1   CE1   NE2   ND1
         CB    CG    CD2   ND1
     [connections]
         head N
@@ -2876,8 +2876,8 @@
         C     O
         C     OXT
     [impropers]
-        CA    C     +N    O
-        -C    N     CA    CD
+        CA    C     O     OXT
+        -C    N     CD    CA
     [connections]
         head N
 *--------------------------------------------------------------------------------
@@ -3123,12 +3123,12 @@
     [impropers]
         -C    N     CA    H
         CA    C     O     OXT
-        CE2   CD2   CG    HD2
-        CD2   CE2   CZ    HE2
+        CG    CD2   CE2   HD2
+        CZ    CE2   CD2   HE2
         CE1   CZ    CE2   HZ
         CD1   CE1   CZ    HE1
-        CE1   CD1   CG    HD1
-        CB    CG    CD1   CD2
+        CG    CD1   CE1   HD1
+        CB    CG    CD2   CD1
     [connections]
         head N
 *--------------------------------------------------------------------------------
@@ -3167,7 +3167,7 @@
         C     OXT
     [impropers]
         CA    C     O     OXT
-        -C    N     CA    CD
+        -C    N     CD    CA
     [connections]
         head N
 *--------------------------------------------------------------------------------
@@ -3301,10 +3301,10 @@
         CD1   NE1   CE2   HE1
         CE2   CZ2   CH2   HZ2
         CZ2   CH2   CZ3   HH2
-        CE3   CZ3   CH2   HZ3
-        CD2   CE3   CZ3   HE3
-        CG    CD1   HD1   NE1
-        CB    CG    CD1   CD2
+        CH2   CZ3   CE3   HZ3
+        CZ3   CE3   CD2   HE3
+        CG    CD1   NE1   HD1
+        CD1   CG    CB    CD2
     [connections]
         head N
 *--------------------------------------------------------------------------------
@@ -3358,11 +3358,11 @@
     [impropers]
         -C    N     CA    H
         CA    C     O     OXT
-        CE2   CD2   CG    HD2
-        CD2   CE2   CZ    HE2
+        CG    CD2   CE2   HD2
+        CZ    CE2   CD2   HE2
         CD1   CE1   CZ    HE1
-        CE1   CD1   CG    HD1
-        CB    CG    CD1   CD2
+        CG    CD1   CE1   HD1
+        CB    CG    CD2   CD1
         CE1   CZ    CE2   OH
     [connections]
         head N
