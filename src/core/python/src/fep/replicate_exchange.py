@@ -138,7 +138,9 @@ def replica_exchange(engines, config, windows, states, scratch, cycles, block=50
         engine.set_state(states[k])
         engine.update_config(
             steps=block, stepsize=config.stepsize, temperature=config.temperature,
-            bath_coupling=config.bath_coupling, constrain_hydrogens=True, constrain_solute=False,
+            # back to the thermostat of the input (the heating uses Berendsen)
+            thermostat=config.thermostat, bath_coupling=config.bath_coupling,
+            constrain_hydrogens=True, constrain_solute=False,
             langevin_seed=(1000003 * (seed + 1) + k) % 2147483647,
             seq_restraints=config.seq_restraints, dist_restraints=config.dist_restraints,
             lambdas=(1.0 - window.lam, window.lam), rest_scale=window.scale,
