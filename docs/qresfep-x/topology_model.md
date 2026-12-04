@@ -1,0 +1,55 @@
+# QresFEP-X topology model (first cut)
+
+Package: `src/QligFEP/alchemy/` — independent of `qresfep.py`, consumed by a future
+`HybridTopologyBuilder`.
+
+```
+ChemicalState (endpoint Hamiltonian, term by term)  x2
+        + AtomMapping (which atom corresponds to which; policy-specific)
+        -> AlchemicalTopologyDiff (COMMON / A_ONLY / B_ONLY / A_B_PARAMETER_CHANGE
+           for atoms, bonds, angles, torsions, impropers, exclusion/1-4 relations)
+           + hybrid artifacts (cross-branch angles/torsions, A-only x B-only pairs)
+           + branch anchors, core-bond changes, stereo labels not encoded by any term
+           + suggested benchmark topology class (T1-T5) with reasons
+```
+
+* `QForceField` reads Q `.lib`/`.prm` (types, charges, bonds, impropers, connections;
+  vdW, bond, angle, Fourier torsion series with `?` wildcards, impropers). Nothing in the
+  model depends on OPLS or OpenFF; an OpenFF-derived residue only has to produce the same
+  per-atom (type, charge) and per-term parameters.
+* `ChemicalState.from_q_residue` embeds the site between full Ala flanks (`-X`, `+X`), so
+  phi/psi/omega terms and the neighbours' impropers that touch the site are included.
+  Only terms with at least one site atom are kept. The CA stereo label (`L`/`D`) is
+  metadata the force field may not encode.
+* Mapping policies are separate constructors: `qresfep_dual_topology` (QresFEP-2: share
+  N/H/CA/HA/C/O, HA not shared with Gly), `maximal_by_name`, `by_names`. Validation
+  refuses non-injective mappings, unmapped context atoms and (by default) element changes.
+
+## What the design cases show (OPLS-AA/M)
+
+| Case | Class | Key findings |
+|---|---|---|
+| Leu→Ala (dual topology) | T1 | Both branches hang from CA only. Hybrid adds 1 cross-branch angle (CB–CA–cb) and 6 cross-branch torsions; QresFEP zeroes the angle and only the χ1 heavy-atom torsion (CG–CB–CA–cb). The 5 hydrogen-containing cross torsions remain in the hybrid. |
+| Asn→Gly, Gly→Ala | T3 | CA is a mapped atom with A/B parameters (C224, 0.14 ↔ C223, 0.08). QresFEP's 4 zeroed angles are exactly the cross-branch angles. Retyping Gly CA as C224 (what the QresFEP hybrid does) changes **no** bonded or vdW parameter in OPLS-AA/M, so it is harmless for this force field (not in general). |
+| Ala→Pro | T4 | The Pro ring is a B-only branch anchored at **two** common atoms (CA and N): ring closure onto the core. N and CA change type and charge, psi torsion parameters change, and the amide-H improper is replaced by the CD improper. The hybrid couples H (A-only) to the ring (11 cross-branch torsions). Current QresFEP refuses Pro, correctly. |
+| L-Ala→D-Ala (full mapping) | T2 | Every term is COMMON: OPLS-AA/M has no term that distinguishes L from D. A complete mapping therefore gives a zero Hamiltonian change; the stereo change has to come from a different mapping (unmapping the CA substituents), an endpoint-specific chiral restraint/improper with its analytic correction, or both. The diff flags this as "NOT encoded". |
+
+The full sweep (all 21x20 canonical non-Pro pairs under the QresFEP policy) gives T1 for
+side-chain replacements and T3 exactly when Gly is involved, with no core-bond change and
+every branch anchored at CA; every Pro mutation gives T4. That matches the benchmark
+harness strata (`sidechain` / `gly` / `pro`).
+
+## Open design questions
+
+1. Cross-branch hydrogen torsions in canonical QresFEP: zero them all (clean endpoint
+   Hamiltonians) or keep (current behaviour)? The endpoint-energy harness should
+   quantify their effect before changing the regression baseline.
+2. L/D representation: unmapped CA substituents (dual branch) versus mapped atoms with
+   an endpoint-specific chiral improper/restraint. Needs a force-field-independent
+   stereo descriptor (signed volume from coordinates) instead of a label.
+3. Pro: a two-anchor branch means the hybrid ring is constrained by both endpoints'
+   geometry. Needs explicit handling of the H/ring cross terms and of the N/CA
+   parameter change. This is the next builder target.
+4. Context: Ala flanks are a default. Pro or Gly neighbours change which terms touch
+   the site (e.g. a Pro at i+1 has no amide H), so real sites should be built from the
+   actual sequence.
