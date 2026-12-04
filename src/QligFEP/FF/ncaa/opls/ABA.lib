@@ -1,0 +1,46 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* ABA library entry
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:20Z   (full record: ABA.provenance.json)
+*-----------------------------------------------------------------------------------------------
+{ABA} !            charge  0.0   ! L-2-aminobutyric acid
+    [atoms]
+        1     N     N238      -0.5000
+        2     H     H241       0.3000
+        3     CA    C224       0.1400
+        4     HA    H140       0.0600
+        5     CB    ABACB     -0.1059
+        6     HB2   ABAHB2     0.0509
+        7     HB3   ABAHB3     0.0509
+        8     CG    ABACG     -0.1048
+        9     HG1   ABAHG1     0.0363
+        10    HG2   ABAHG2     0.0363
+        11    HG3   ABAHG3     0.0363
+        12    C     C235       0.5000
+        13    O     O236      -0.5000
+    [bonds]
+        CG    CB   
+        CB    CA   
+        CA    N    
+        CA    C    
+        C     O    
+        CG    HG1  
+        CG    HG2  
+        CG    HG3  
+        CB    HB2  
+        CB    HB3  
+        CA    HA   
+        N     H    
+    [connections]
+        head  N
+        tail  C
+    [impropers]
+        O     C     CA    +N    
+        H     N     -C    CA    
+    [charge_groups]
+        N     H     CA    HA    
+        CB    HB2   HB3   CG    HG1   HG2   HG3   
+        C     O     
+*-----------------------------------------------------------------------------------------------

@@ -1,0 +1,121 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* NLE parameter fragment (append section-wise to OPLSAAM.prm)
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:15Z   (full record: NLE.provenance.json)
+*-----------------------------------------------------------------------------------------------
+[atom_types]
+! NLE vdW parameters (geometric A/B form of the OpenFF sigma/epsilon)
+NLECB     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+NLEHB2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLEHB3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLECG     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+NLEHG2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLEHG3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLECD     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+NLEHD2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLEHD3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLECE     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+NLEHE1      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLEHE2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+NLEHE3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+[bonds]
+! NLE bond parameters
+NLECE    NLECD       457.926    1.5260   ! openff:b1
+NLECE    NLEHE1      680.766    1.0924   ! openff:b84
+NLECE    NLEHE2      680.766    1.0924   ! openff:b84
+NLECE    NLEHE3      680.766    1.0924   ! openff:b84
+NLECD    NLECG       457.926    1.5260   ! openff:b1
+NLECD    NLEHD2      680.766    1.0924   ! openff:b84
+NLECD    NLEHD3      680.766    1.0924   ! openff:b84
+NLECG    NLECB       457.926    1.5260   ! openff:b1
+NLECG    NLEHG2      680.766    1.0924   ! openff:b84
+NLECG    NLEHG3      680.766    1.0924   ! openff:b84
+NLECB    C224        457.926    1.5260   ! openff:b1
+NLECB    NLEHB2      680.766    1.0924   ! openff:b84
+NLECB    NLEHB3      680.766    1.0924   ! openff:b84
+[angles]
+! NLE angle parameters
+NLECE    NLECD    NLECG        99.692  109.6506   ! openff:a1
+NLECE    NLECD    NLEHD2       99.692  109.6506   ! openff:a1
+NLECE    NLECD    NLEHD3       99.692  109.6506   ! openff:a1
+NLECD    NLECE    NLEHE1       99.692  109.6506   ! openff:a1
+NLECD    NLECE    NLEHE2       99.692  109.6506   ! openff:a1
+NLECD    NLECE    NLEHE3       99.692  109.6506   ! openff:a1
+NLECD    NLECG    NLECB        99.692  109.6506   ! openff:a1
+NLECD    NLECG    NLEHG2       99.692  109.6506   ! openff:a1
+NLECD    NLECG    NLEHG3       99.692  109.6506   ! openff:a1
+NLECG    NLECD    NLEHD2       99.692  109.6506   ! openff:a1
+NLECG    NLECD    NLEHD3       99.692  109.6506   ! openff:a1
+NLECG    NLECB    C224         99.692  109.6506   ! openff:a1
+NLECG    NLECB    NLEHB2       99.692  109.6506   ! openff:a1
+NLECG    NLECB    NLEHB3       99.692  109.6506   ! openff:a1
+NLECB    NLECG    NLEHG2       99.692  109.6506   ! openff:a1
+NLECB    NLECG    NLEHG3       99.692  109.6506   ! openff:a1
+NLECB    C224     N238         99.692  109.6506   ! openff:a1
+NLECB    C224     C235         99.692  109.6506   ! openff:a1
+NLECB    C224     H140         99.692  109.6506   ! openff:a1
+C224     NLECB    NLEHB2       99.692  109.6506   ! openff:a1
+C224     NLECB    NLEHB3       99.692  109.6506   ! openff:a1
+NLEHE1   NLECE    NLEHE2       39.432  108.0050   ! openff:a2
+NLEHE1   NLECE    NLEHE3       39.432  108.0050   ! openff:a2
+NLEHE2   NLECE    NLEHE3       39.432  108.0050   ! openff:a2
+NLEHD2   NLECD    NLEHD3       39.432  108.0050   ! openff:a2
+NLEHG2   NLECG    NLEHG3       39.432  108.0050   ! openff:a2
+NLEHB2   NLECB    NLEHB3       39.432  108.0050   ! openff:a2
+[torsions]
+! NLE torsion parameters
+NLECE    NLECD    NLECG    NLECB       0.31101   3.0     0.000  1.0   ! openff:t2
+NLECE    NLECD    NLECG    NLECB       0.12290   2.0   180.000  1.0   ! openff:t2
+NLECE    NLECD    NLECG    NLECB       0.59125   1.0   180.000  1.0   ! openff:t2
+NLECE    NLECD    NLECG    NLEHG2      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECE    NLECD    NLECG    NLEHG3      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECD    NLECG    NLECB    C224        0.31101   3.0     0.000  1.0   ! openff:t2
+NLECD    NLECG    NLECB    C224        0.12290   2.0   180.000  1.0   ! openff:t2
+NLECD    NLECG    NLECB    C224        0.59125   1.0   180.000  1.0   ! openff:t2
+NLECD    NLECG    NLECB    NLEHB2      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECD    NLECG    NLECB    NLEHB3      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECG    NLECD    NLECE    NLEHE1      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECG    NLECD    NLECE    NLEHE2      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECG    NLECD    NLECE    NLEHE3      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECG    NLECB    C224     N238        0.15740   3.0     0.000  1.0   ! openff:t1
+NLECG    NLECB    C224     C235        0.15740   3.0     0.000  1.0   ! openff:t1
+NLECG    NLECB    C224     H140        0.13264   3.0     0.000  1.0   ! openff:t4
+NLECB    NLECG    NLECD    NLEHD2      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECB    NLECG    NLECD    NLEHD3      0.13264   3.0     0.000  1.0   ! openff:t4
+NLECB    C224     N238     C235       -0.19164   4.0   180.000  1.0   ! openff:t67
+NLECB    C224     N238     C235       -0.14088   3.0   180.000  1.0   ! openff:t67
+NLECB    C224     N238     C235        0.26252   2.0     0.000  1.0   ! openff:t67
+NLECB    C224     N238     C235       -0.40372   1.0     0.000  1.0   ! openff:t67
+NLECB    C224     N238     H241        0.24068   2.0     0.000  1.0   ! openff:t64
+NLECB    C224     N238     H241        0.24214   3.0     0.000  1.0   ! openff:t64
+NLECB    C224     C235     O236       -0.09263   2.0     0.000  1.0   ! openff:t18
+NLECB    C224     C235     N238       -0.33756   4.0     0.000  1.0   ! openff:t23
+NLECB    C224     C235     N238        0.20621   2.0     0.000  1.0   ! openff:t23
+C224     NLECB    NLECG    NLEHG2      0.13264   3.0     0.000  1.0   ! openff:t4
+C224     NLECB    NLECG    NLEHG3      0.13264   3.0     0.000  1.0   ! openff:t4
+N238     C224     NLECB    NLEHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+N238     C224     NLECB    NLEHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     NLECB    NLEHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     NLECB    NLEHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+NLEHE1   NLECE    NLECD    NLEHD2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHE1   NLECE    NLECD    NLEHD3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHE2   NLECE    NLECD    NLEHD2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHE2   NLECE    NLECD    NLEHD3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHE3   NLECE    NLECD    NLEHD2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHE3   NLECE    NLECD    NLEHD3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHD2   NLECD    NLECG    NLEHG2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHD2   NLECD    NLECG    NLEHG3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHD3   NLECD    NLECG    NLEHG2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHD3   NLECD    NLECG    NLEHG3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHG2   NLECG    NLECB    NLEHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHG2   NLECG    NLECB    NLEHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHG3   NLECG    NLECB    NLEHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHG3   NLECG    NLECB    NLEHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHB2   NLECB    C224     H140        0.23921   3.0     0.000  1.0   ! openff:t3
+NLEHB3   NLECB    C224     H140        0.23921   3.0     0.000  1.0   ! openff:t3
+N239     C235     C224     NLECB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N239     C235     C224     NLECB       0.20621   2.0     0.000  1.0   ! openff:t23
+[impropers]
+! NLE improper parameters

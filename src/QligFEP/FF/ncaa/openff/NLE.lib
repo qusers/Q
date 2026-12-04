@@ -1,0 +1,60 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* NLE library entry
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'openff'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:18Z   (full record: NLE.provenance.json)
+*-----------------------------------------------------------------------------------------------
+{NLE} !            charge  0.0   ! L-norleucine
+    [atoms]
+        1     N     NLEN      -0.5635
+        2     H     NLEH       0.3213
+        3     CA    NLECA      0.0463
+        4     HA    NLEHA      0.0872
+        5     CB    NLECB     -0.0987
+        6     HB2   NLEHB2     0.0607
+        7     HB3   NLEHB3     0.0607
+        8     CG    NLECG     -0.0743
+        9     HG2   NLEHG2     0.0472
+        10    HG3   NLEHG3     0.0472
+        11    CD    NLECD     -0.0742
+        12    HD2   NLEHD2     0.0425
+        13    HD3   NLEHD3     0.0425
+        14    CE    NLECE     -0.0904
+        15    HE1   NLEHE1     0.0357
+        16    HE2   NLEHE2     0.0357
+        17    HE3   NLEHE3     0.0357
+        18    C     NLEC       0.6383
+        19    O     NLEO      -0.5999
+    [bonds]
+        CE    CD   
+        CD    CG   
+        CG    CB   
+        CB    CA   
+        CA    N    
+        CA    C    
+        C     O    
+        CE    HE1  
+        CE    HE2  
+        CE    HE3  
+        CD    HD2  
+        CD    HD3  
+        CG    HG2  
+        CG    HG3  
+        CB    HB2  
+        CB    HB3  
+        CA    HA   
+        N     H    
+    [connections]
+        head  N
+        tail  C
+    [impropers]
+        CA    N     -C    H     
+        -C    N     H     CA    
+        H     N     CA    -C    
+        CA    C     O     +N    
+        O     C     +N    CA    
+        +N    C     CA    O     
+    [charge_groups]
+        N     H     CA    HA    CB    HB2   HB3   CG    HG2   HG3   CD    HD2   HD3   CE    HE1   HE2   HE3   C     O     
+*-----------------------------------------------------------------------------------------------

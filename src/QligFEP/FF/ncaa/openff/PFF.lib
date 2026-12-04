@@ -1,0 +1,81 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* PFF library entry
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'openff'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:28Z   (full record: PFF.provenance.json)
+*-----------------------------------------------------------------------------------------------
+{PFF} !            charge  0.0   ! 4-fluoro-L-phenylalanine
+    [atoms]
+        1     N     PFFN      -0.5604
+        2     H     PFFH       0.3141
+        3     CA    PFFCA      0.0415
+        4     HA    PFFHA      0.0950
+        5     CB    PFFCB     -0.0445
+        6     HB2   PFFHB2     0.0695
+        7     HB3   PFFHB3     0.0695
+        8     CG    PFFCG     -0.1008
+        9     CD1   PFFCD1    -0.0947
+        10    HD1   PFFHD1     0.1424
+        11    CD2   PFFCD2    -0.0947
+        12    HD2   PFFHD2     0.1424
+        13    CE1   PFFCE1    -0.1544
+        14    HE1   PFFHE1     0.1492
+        15    CE2   PFFCE2    -0.1544
+        16    HE2   PFFHE2     0.1492
+        17    CZ    PFFCZ      0.1250
+        18    F     PFFF      -0.1369
+        19    C     PFFC       0.6451
+        20    O     PFFO      -0.6021
+    [bonds]
+        C     O    
+        C     CA   
+        CA    CB   
+        CB    CG   
+        CG    CD1  
+        CD1   CE1  
+        CE1   CZ   
+        CZ    F    
+        CZ    CE2  
+        CE2   CD2  
+        CA    N    
+        CD2   CG   
+        CA    HA   
+        CB    HB2  
+        CB    HB3  
+        CD1   HD1  
+        CE1   HE1  
+        CE2   HE2  
+        CD2   HD2  
+        N     H    
+    [connections]
+        head  N
+        tail  C
+    [impropers]
+        +N    C     O     CA    
+        O     C     CA    +N    
+        CA    C     +N    O     
+        CA    N     -C    H     
+        -C    N     H     CA    
+        H     N     CA    -C    
+        CB    CG    CD1   CD2   
+        CD1   CG    CD2   CB    
+        CD2   CG    CB    CD1   
+        CG    CD1   CE1   HD1   
+        CE1   CD1   HD1   CG    
+        HD1   CD1   CG    CE1   
+        CG    CD2   CE2   HD2   
+        CE2   CD2   HD2   CG    
+        HD2   CD2   CG    CE2   
+        CD1   CE1   CZ    HE1   
+        CZ    CE1   HE1   CD1   
+        HE1   CE1   CD1   CZ    
+        CE1   CZ    F     CE2   
+        F     CZ    CE2   CE1   
+        CE2   CZ    CE1   F     
+        CZ    CE2   CD2   HE2   
+        CD2   CE2   HE2   CZ    
+        HE2   CE2   CZ    CD2   
+    [charge_groups]
+        N     H     CA    HA    CB    HB2   HB3   CG    CD1   HD1   CD2   HD2   CE1   HE1   CE2   HE2   CZ    F     C     O     
+*-----------------------------------------------------------------------------------------------

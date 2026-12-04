@@ -1,0 +1,40 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* DAL library entry
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:31Z   (full record: DAL.provenance.json)
+*-----------------------------------------------------------------------------------------------
+{DAL} !            charge  0.0   ! D-alanine
+    [atoms]
+        1     N     N238      -0.5000
+        2     H     H241       0.3000
+        3     CA    C224       0.1400
+        4     HA    H140       0.0600
+        5     CB    DALCB     -0.1210
+        6     HB1   DALHB1     0.0404
+        7     HB2   DALHB2     0.0403
+        8     HB3   DALHB3     0.0403
+        9     C     C235       0.5000
+        10    O     O236      -0.5000
+    [bonds]
+        C     O    
+        C     CA   
+        CA    CB   
+        CA    N    
+        CA    HA   
+        CB    HB1  
+        CB    HB2  
+        CB    HB3  
+        N     H    
+    [connections]
+        head  N
+        tail  C
+    [impropers]
+        O     C     CA    +N    
+        H     N     -C    CA    
+    [charge_groups]
+        N     H     CA    HA    
+        CB    HB1   HB2   HB3   
+        C     O     
+*-----------------------------------------------------------------------------------------------
