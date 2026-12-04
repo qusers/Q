@@ -709,6 +709,106 @@ def test_fast_and_full_trial_energies_give_the_same_run(water_system, tmp_path, 
     assert fast_final[1] == full_final[1], "velocities differ"
 
 
+@pytest.mark.parametrize(
+    "setting",
+    ["overlap_cutoff            1.5", "mode                      closed"],
+    ids=["overlap_cutoff", "closed"],
+)
+@pytest.mark.parametrize("move", ["insert", "delete"])
+def test_fast_trial_energy_matches_with_overlap_screen_and_closed_region(water_system, tmp_path, setting, move):
+    """The same comparison with the overlap pre-screen (screened trials are not
+    evaluated either way) and in closed mode, where an inserted water joins the
+    region's own waters and so feels the wall."""
+    workdir = _pooled_run_dir(water_system, tmp_path)
+    adams = -35.0 if move == "delete" else 30.0
+    log = _run_qdyn(
+        workdir,
+        _water_input(
+            steps=300,
+            gcmc=_gcmc_block(adams, more="trial_energy              check\n" + setting),
+        ),
+    )
+    rows = _gcmc_log(workdir / "gcmc.log")
+    assert rows[-1]["ins_acc"] + rows[-1]["del_acc"] >= 1, "the test needs accepted moves"
+    compared, largest = _check_summary(log)
+    assert compared >= 100
+    assert largest < 1.0e-6, f"fast and full trial energies differ by {largest} kcal/mol"
+
+
+@pytest.fixture(scope="module")
+def protein_system(tmp_path_factory) -> Path:
+    """T4 lysozyme (the T4L tutorial structure) in a 12 A AMBER14sb sphere
+    centred in the active-site cleft (Glu11, Asp20, Thr26), with a ghost pool.
+    The protein brings many-atom charge groups, excluded atoms beyond the
+    sphere and solute-solute pairs, none of which the water systems have."""
+    workdir = tmp_path_factory.mktemp("gcmc_protein")
+    for name in ("AMBER14sb.lib", "AMBER14sb.prm"):
+        shutil.copy(PROJECT_ROOT / "src" / "QligFEP" / "FF" / name, workdir / name)
+    shutil.copy(PROJECT_ROOT / "tutorials" / "T4L" / "2LZM_prep.pdb", workdir / "t4l.pdb")
+    centre = "38.83 18.82 12.06"
+    _run_qprep(
+        workdir,
+        "\n".join([
+            "rl AMBER14sb.lib", "rprm AMBER14sb.prm", "rp t4l.pdb",
+            f"boundary 1 {centre} 12.0", f"solvate {centre} 12.0 1 HOH",
+            f"gcmcpool {POOL}", "maketop t4l", "writetop t4l.top", "q",
+        ]) + "\n",
+    )
+    return workdir
+
+
+@pytest.mark.parametrize("move", ["insert", "delete"])
+def test_fast_trial_energy_matches_next_to_a_protein(protein_system, tmp_path, move):
+    """Fast and full trial energies agree in a protein's binding site, with
+    QligFEP's settings (arithmetic rule, charge-group cut-offs, SHAKE on the
+    solute hydrogens). No FEP file: no Q-atoms."""
+    workdir = tmp_path / "run"
+    workdir.mkdir()
+    shutil.copy(protein_system / "t4l.top", workdir / "t4l.top")
+    adams = -35.0 if move == "delete" else 30.0
+    text = f"""\
+[MD]
+steps                     300
+stepsize                  1.0
+temperature               298
+bath_coupling             10
+random_seed               4711
+initial_temperature       298
+separate_scaling          on
+lrf                       on
+constrain_solvent         on
+constrain_hydrogens       on
+constraint_algorithm      shake settle
+
+[cut-offs]
+solute_solute             10
+solute_solvent            10
+solvent_solvent           10
+q_atom                    99
+lrf                       99
+
+[intervals]
+non_bond                  25
+output                    50
+temperature               50
+energy                    0
+trajectory                0
+
+[files]
+topology                  t4l.top
+final                     final.re
+
+[gcmc]
+{_gcmc_block(adams, more="trial_energy              check")}
+"""
+    log = _run_qdyn(workdir, text)
+    rows = _gcmc_log(workdir / "gcmc.log")
+    assert rows[-1]["ins_acc"] + rows[-1]["del_acc"] >= 1, "the test needs accepted moves"
+    compared, largest = _check_summary(log)
+    assert compared >= 100
+    assert largest < 1.0e-6, f"fast and full trial energies differ by {largest} kcal/mol"
+
+
 def test_unknown_trial_energy_is_refused(water_system, tmp_path):
     workdir = _pooled_run_dir(water_system, tmp_path)
     log = _run_qdyn(
