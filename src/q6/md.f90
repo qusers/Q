@@ -4089,6 +4089,12 @@ logical function initialize()
 98      format ('lambda-values      = ',10f8.5)
       end if
     end if
+    ! The energy file holds only the Q-atom energies of the FEP states, and the
+    ! arrays it is written from exist only with an FEP file.
+    if(iene_cycle > 0 .and. nstates == 0) then
+      write(*,'(a)') '>>> ERROR: An energy file needs an FEP file (no FEP states to write).'
+      initialize = .false.
+    end if
 
     !       --- restraints:
     write (*,'(/,a)') 'Listing of restraining data:'
@@ -4489,6 +4495,9 @@ logical function old_initialize(fu)
       EQ(1:nstates)%lambda = lamda_tmp(1:nstates)
       write (*,98) (EQ(i)%lambda,i=1,nstates)
 98    format ('lambda-values      = ',10f8.5)
+    end if
+    if ( iene_cycle .gt. 0 .and. nstates .eq. 0 ) then
+      call die('an energy file needs an FEP file (no FEP states to write)')
     end if
 
     !       --- restraints:
