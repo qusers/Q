@@ -539,6 +539,75 @@ def test_overlap_screen_keeps_the_bookkeeping_consistent(water_system, tmp_path)
     assert rows[-1]["del_acc"] >= 1
 
 
+def _trial_log(path: Path) -> list[dict]:
+    rows = []
+    for line in path.read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        step, move, n_region, r, du, acc = line.split()
+        rows.append(
+            {"step": int(step), "move": int(move), "n_region": int(n_region),
+             "r": float(r), "dU": float(du), "acc": int(acc)}
+        )
+    return rows
+
+
+def test_trial_log_matches_the_batch_log(water_system, tmp_path):
+    """Every trial is logged once, and its accept flag matches the batch counters."""
+    workdir = _pooled_run_dir(water_system, tmp_path)
+    _run_qdyn(
+        workdir,
+        _water_input(steps=300, files="gcmc_trials               trials.log",
+                     gcmc=_gcmc_block(30.0)),
+    )
+    rows = _gcmc_log(workdir / "gcmc.log")
+    trials = _trial_log(workdir / "trials.log")
+    last = rows[-1]
+    assert len(trials) == last["ins_try"] + last["del_try"]
+    assert sum(t["acc"] for t in trials if t["move"] == 1) == last["ins_acc"] >= 1
+    assert sum(t["acc"] for t in trials if t["move"] == -1) == last["del_acc"]
+    assert all(0.0 <= t["r"] <= REGION_RADIUS for t in trials)
+
+
+def test_accept_off_leaves_the_dynamics_alone(water_system, tmp_path):
+    """With accept off every trial is evaluated and logged but none is kept.
+
+    The run must then follow a run with moves 0 bit for bit: energy file,
+    coordinates and velocities. B is set so high that insertions would be
+    accepted if the switch did not hold them back.
+    """
+    reference = tmp_path / "moves0"
+    reference.mkdir()
+    trial = tmp_path / "accept_off"
+    trial.mkdir()
+    for workdir in (reference, trial):
+        for name in ("cwt_water.top", "cwt.fep", "relax.re"):
+            shutil.copy(water_system["pooled"] / name, workdir / name)
+    _run_qdyn(reference, _water_input(steps=300, gcmc=_gcmc_block(30.0, moves=0)))
+    log = _run_qdyn(
+        trial,
+        _water_input(steps=300, files="gcmc_trials               trials.log",
+                     gcmc=_gcmc_block(30.0, more="accept                    off")),
+    )
+    assert "evaluated but never accepted" in log
+
+    trials = _trial_log(trial / "trials.log")
+    assert len(trials) == 12 * 20
+    assert not any(t["acc"] for t in trials)
+    assert {t["move"] for t in trials} == {1, -1}
+    beta = 1.0 / (0.001986 * 298.0)
+    assert any(
+        30.0 - math.log(t["n_region"] + 1) - beta * t["dU"] >= 0 for t in trials if t["move"] == 1
+    ), "the test needs insertions that would be accepted"
+    last = _gcmc_log(trial / "gcmc.log")[-1]
+    assert last["ins_acc"] == last["del_acc"] == 0
+
+    assert (trial / "md.en").read_bytes() == (reference / "md.en").read_bytes()
+    trial_final, reference_final = _read_records(trial / "final.re"), _read_records(reference / "final.re")
+    assert trial_final[0] == reference_final[0], "coordinates differ"
+    assert trial_final[1] == reference_final[1], "velocities differ"
+
+
 # -----------------------------------------------------------------------------
 # the acceptance rule
 # -----------------------------------------------------------------------------
