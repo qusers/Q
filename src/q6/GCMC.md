@@ -114,6 +114,7 @@ Section `[gcmc]` switches GCMC on.
 | `empty_start` | off | closed mode: switch the waters inside the region off at the start |
 | `overlap_cutoff` | 0 (off) | reject insertions to, and deletions from, an oxygen position closer than this to a heavy non-Q atom without an energy evaluation |
 | `accept` | `on` | `off` evaluates and logs every trial move but accepts none; the dynamics is then that of `moves 0`. For measuring trial energies (see `gcmc_trials`) |
+| `trial_energy` | `full` | how a trial move is evaluated: `full` rebuilds all pair lists and evaluates the whole system; `fast` evaluates only the moved water (see below); `check` does both, lets the full energy decide and reports the largest difference in the summary. `fast` and `check` need fixed lambdas |
 
 Section `[files]` takes three optional keys: `gcmc` (log file, default
 `gcmc.log`), `gcmc_states` (water states per trajectory frame, not written
@@ -178,17 +179,40 @@ restart file. A continuation reads them, and then ignores `pool`. Without a
 
 ## Cost and sampling
 
-A trial move builds the pair lists and evaluates the energy of the whole
-system. For a 15 Å sphere of 461 TIP3P waters one trial costs as much as 11 MD
-steps (16 ms against 1.5 ms on one core). In bulk water about 4 of 10,000 trial
-moves were accepted, as expected for instantaneous insertions and deletions in
-a dense liquid; an empty hydration site should accept insertions far more
-readily. Converging the occupancy of a region therefore takes many moves, and a
-routine that evaluates only the energy of the moved water is the first
-optimisation to make. `overlap_cutoff 2.0` skipped the energy evaluation for
-most insertion attempts and cut the cost of the moves by 42% in the same
-system. It keeps the moves reversible, but it is off by default and has only
-been checked for consistent bookkeeping.
+With `trial_energy full` a trial move builds the pair lists and evaluates the
+energy of the whole system. For a 15 Å sphere of 461 TIP3P waters one trial
+costs as much as 11 MD steps (16 ms against 1.5 ms on one core; 25 ms against
+3 ms on a Hábrók node with AMBER14sb TIP3P).
+
+`trial_energy fast` evaluates only what the moved water changes. The energy is
+split as U = NB + L, where NB is the pair terms (solute-solute, solute-water,
+water-water and the Q-atom pairs) and L everything else (bonded terms,
+restraints including the radial and polarisation restraints of the sphere, and
+the LRF energy). A trial then costs:
+
+- the pair lists of the moved water alone, with the cut-off rules of the full
+  builders (water-water by oxygen distance; solute-water by switch atom or by
+  any atom of the charge group, as the topology says; Q-atom-water by distance
+  from the sphere centre), and its pair energy E_pair from the same kernels;
+- with LRF, the exchange of fields between the moved water and every charge
+  group beyond the cut-off: the water is added to (insertion) or taken out of
+  (deletion) their Taylor expansions, and on insertion its own expansion is
+  built;
+- L of the new state, from pot_energy without the pair kernels.
+
+U_new = (U_cur - L_cur) ± E_pair + L_new. After a rejection the LRF fields
+are restored from a copy; after an acceptance the lists and the energy are
+rebuilt in full. With the same seed, `fast` and `full` give the same run (the
+test suite checks the batch log, energies, coordinates and velocities bit for
+bit); in the 15 Å sphere the two trial energies agree to 1e-8 kcal/mol. A trial
+then costs 0.19 ms instead of about 25 ms, so the moves cost less than the MD.
+
+In bulk water about 4 of 10,000 trial moves were accepted, as expected for
+instantaneous insertions and deletions in a dense liquid; an empty hydration
+site should accept insertions far more readily. `overlap_cutoff 2.0` skipped
+the energy evaluation for most insertion attempts and cut the cost of full
+trials by 42%. It keeps the moves reversible, but it is off by default and has
+only been checked for consistent bookkeeping.
 
 ## Validation
 

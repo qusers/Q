@@ -608,6 +608,117 @@ def test_accept_off_leaves_the_dynamics_alone(water_system, tmp_path):
     assert trial_final[1] == reference_final[1], "velocities differ"
 
 
+@pytest.fixture(scope="module")
+def arithmetic_system(tmp_path_factory) -> Path:
+    """The pooled water system with the arithmetic rule and charge-group cut-offs.
+
+    These are the AMBER settings QligFEP uses (vdw_rule arithmetic,
+    switch_atoms off), so the fast trial energy is checked on both cut-off rules.
+    """
+    workdir = tmp_path_factory.mktemp("gcmc_arithmetic") / "pooled"
+    workdir.mkdir()
+    shutil.copy(DATA / "tip3p.lib", workdir / "tip3p.lib")
+    prm = (DATA / "tip3p.prm").read_text()
+    prm = prm.replace("vdw_rule    geometric", "vdw_rule    arithmetic")
+    prm = prm.replace("switch_atoms  on ", "switch_atoms  off")
+    prm = re.sub(r"(?m)^OT +762\.89.*$", "OT        1.7683     1.7683    0.1520     1.7683     0.1520       15.9994 1 ! TIP3P", prm)
+    (workdir / "tip3p.prm").write_text(prm)
+    fep = (DATA / "cwt.fep").read_text()
+    fep = re.sub(r"(?m)^OT +762\.89.*$", "OT     1.7683     0.1520    0.0    0.0    1.7683    0.1520    15.9994", fep)
+    (workdir / "cwt.fep").write_text(fep)
+    (workdir / "cwt.pdb").write_text(SOLUTE_PDB)
+    log = _run_qprep(
+        workdir,
+        "\n".join([
+            "rl tip3p.lib", "rprm tip3p.prm", "rp cwt.pdb",
+            "boundary 1 0.0 0.0 0.0 12.0", "solvate 0.0 0.0 0.0 12.0 1 HOH",
+            f"gcmcpool {POOL}", "maketop cwt_water", "writetop cwt_water.top", "q",
+        ]) + "\n",
+    )
+    assert "any atoms" in log
+    return workdir
+
+
+def _system_dir(request, water_system, tmp_path: Path, system: str) -> tuple[Path, str | None, str]:
+    """Run directory, restart file and extra [MD] lines for one test system."""
+    if system == "geometric_switch":
+        return _pooled_run_dir(water_system, tmp_path), "relax.re", ""
+    source = request.getfixturevalue("arithmetic_system")
+    workdir = tmp_path / "run"
+    workdir.mkdir()
+    for name in ("cwt_water.top", "cwt.fep"):
+        shutil.copy(source / name, workdir / name)
+    return workdir, None, "random_seed               4711\ninitial_temperature       298"
+
+
+def _check_summary(log: str) -> tuple[int, float]:
+    compared = int(re.search(r"Trials compared, fast vs full\s+=\s+(\d+)", log).group(1))
+    largest = float(re.search(r"Largest \|fast - full\| trial energy\s+=\s+(\S+)", log).group(1))
+    return compared, largest
+
+
+@pytest.mark.parametrize("system", ["geometric_switch", "arithmetic_any_atom"])
+@pytest.mark.parametrize("lrf", ["on", "off"])
+@pytest.mark.parametrize("move", ["insert", "delete"])
+def test_fast_trial_energy_matches_the_full_energy(request, water_system, tmp_path, system, lrf, move):
+    """trial_energy check computes every trial both ways; the two must agree.
+
+    A high B accepts insertions and B = -35 deletions, so the fast reference
+    is also rebuilt after accepted moves. The arithmetic system starts from its
+    qprep coordinates, where the cheapest insertion costs about 26 kcal/mol, so
+    it needs a higher B for insertions. The CWT solute carries Q-atoms, so the
+    solute-water, water-water and Q-atom-water pairs and the LRF exchange are all
+    exercised.
+    """
+    workdir, restart, md = _system_dir(request, water_system, tmp_path, system)
+    adams = -35.0 if move == "delete" else (30.0 if system == "geometric_switch" else 55.0)
+    text = _water_input(
+        steps=300, restart=restart, md=md,
+        files="gcmc_trials               trials.log",
+        gcmc=_gcmc_block(adams, more="trial_energy              check"),
+    )
+    text = text.replace("lrf                       on\n", f"lrf                       {lrf}\n")
+    log = _run_qdyn(workdir, text)
+    assert re.search(r"Trial energy\s+=\s+check", log)
+    rows = _gcmc_log(workdir / "gcmc.log")
+    assert rows[-1]["ins_acc"] + rows[-1]["del_acc"] >= 1, "the test needs accepted moves"
+    compared, largest = _check_summary(log)
+    assert compared >= 100
+    assert largest < 1.0e-6, f"fast and full trial energies differ by {largest} kcal/mol"
+
+
+@pytest.mark.parametrize("adams", [30.0, -35.0])
+def test_fast_and_full_trial_energies_give_the_same_run(water_system, tmp_path, adams):
+    """With the same seed, fast trials accept the same moves as full ones and the
+    run is the same: the batch log, energies and final coordinates and velocities."""
+    runs = {}
+    for mode in ("full", "fast"):
+        (tmp_path / mode).mkdir()
+        workdir = _pooled_run_dir(water_system, tmp_path / mode)
+        log = _run_qdyn(
+            workdir,
+            _water_input(steps=300, gcmc=_gcmc_block(adams, more=f"trial_energy              {mode}")),
+        )
+        runs[mode] = (workdir, log)
+    full_dir, full_log = runs["full"]
+    fast_dir, fast_log = runs["fast"]
+    assert (fast_dir / "gcmc.log").read_text() == (full_dir / "gcmc.log").read_text()
+    assert _energy_summaries(fast_log) == _energy_summaries(full_log)
+    fast_final, full_final = _read_records(fast_dir / "final.re"), _read_records(full_dir / "final.re")
+    assert fast_final[0] == full_final[0], "coordinates differ"
+    assert fast_final[1] == full_final[1], "velocities differ"
+
+
+def test_unknown_trial_energy_is_refused(water_system, tmp_path):
+    workdir = _pooled_run_dir(water_system, tmp_path)
+    log = _run_qdyn(
+        workdir,
+        _water_input(steps=50, gcmc=_gcmc_block(0.0, more="trial_energy              wrong")),
+        ok=False,
+    )
+    assert "trial_energy must be full, fast or check" in log
+
+
 # -----------------------------------------------------------------------------
 # the acceptance rule
 # -----------------------------------------------------------------------------
