@@ -214,3 +214,49 @@ def test_canonical_non_pro_pairs_keep_the_backbone_graph(states, a, b):
 def test_every_proline_mutation_is_a_ring_change(states, other):
     for a, b in ((other, "PRO"), ("PRO", other)):
         assert dual(states, a, b).suggest_topology_class()[0] == "T4"
+
+
+# -- hybrid topology self-checks --------------------------------------------------------------
+
+from QligFEP.alchemy.hybrid import HybridTopology  # noqa: E402
+
+
+def hybrid(ff, states, a, b, **kw):
+    return HybridTopology.from_diff(dual(states, a, b), ff, **kw)
+
+
+@pytest.mark.parametrize("a,b", [(a, b) for a, b in itertools.permutations(CANONICAL, 2)
+                                 if "PRO" not in (a, b)])
+def test_canonical_hybrids_reproduce_both_endpoints(ff, states, a, b):
+    h = hybrid(ff, states, a, b, cross_branch="qresfep", common_type="auto")
+    for side in "AB":
+        check = h.check_endpoint(side)
+        assert check.exact, (side, check.parameter_mismatch, check.missing_terms)
+        assert {j.kind for j in h.dummy_junctions(side)} == {"terminal"}
+
+
+@pytest.mark.parametrize("a,b", [("GLY", "ALA"), ("ASN", "GLY")])
+def test_auto_typing_rediscovers_qresfeps_non_gly_alpha_carbon(ff, states, a, b):
+    h = hybrid(ff, states, a, b, common_type="auto")
+    assert h.topology_type("CA") == "C224"
+
+
+def test_keeping_glycines_ca_type_breaks_the_mutant_endpoint(ff, states):
+    check = hybrid(ff, states, "GLY", "ALA", common_type="A").check_endpoint("B")
+    assert not check.exact  # C223-C135 terms are not in OPLS-AA/M
+
+
+def test_proline_needs_bonded_switching_and_has_a_dual_junction(ff, states):
+    h = hybrid(ff, states, "ALA", "PRO", common_type="auto")
+    a, b = h.check_endpoint("A"), h.check_endpoint("B")
+    assert not (a.exact and b.exact)
+    assert a.exact_with_switching and b.exact_with_switching
+    assert a.n_mismatches + b.n_mismatches == 26
+    ring = [j for j in h.dummy_junctions("A") if "b:CD" in j.atoms]
+    assert ring and ring[0].kind == "dual" and ring[0].anchors == {"CA", "N"}
+
+
+def test_zeroing_all_cross_branch_terms_reduces_dummy_coupling(ff, states):
+    kept = hybrid(ff, states, "LEU", "ALA", cross_branch="qresfep").dummy_junctions("A")[0]
+    clean = hybrid(ff, states, "LEU", "ALA", cross_branch="all").dummy_junctions("A")[0]
+    assert len(clean.coupling_terms["torsions"]) < len(kept.coupling_terms["torsions"])

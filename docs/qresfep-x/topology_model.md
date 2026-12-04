@@ -53,3 +53,30 @@ harness strata (`sidechain` / `gly` / `pro`).
 4. Context: Ala flanks are a default. Pro or Gly neighbours change which terms touch
    the site (e.g. a Pro at i+1 has no amide H), so real sites should be built from the
    actual sequence.
+
+## Hybrid self-checks (`alchemy/hybrid.py`)
+
+`HybridTopology.from_diff` builds the union (dual) graph and checks, per endpoint, whether
+the hybrid reproduces that endpoint's Hamiltonian term by term, given that Q takes bonded
+parameters from the fixed topology types unless the FEP file switches them:
+
+* missing terms / parameter mismatches / extra terms among real atoms;
+* which mismatches the FEP file would have to switch (`[change_bonds]` etc.);
+* each dummy group's junction (terminal / dual / ...) and the bonded terms that couple
+  it to two or more real atoms. Whether those factorize should be checked against the
+  dummy-atom rules of Fleck, Wieder & Boresch (JCTC 2021) before a builder relies on them.
+
+`common_type="auto"` picks, per mapped atom whose type changes, the endpoint type that
+minimizes the number of switched terms.
+
+Results with OPLS-AA/M and QresFEP's cross-branch policy:
+
+| Set | Endpoints exact without switching | Dummy junctions |
+|---|---|---|
+| 420 canonical non-Pro pairs | 420/420 (auto typing gives the non-Gly CA type, i.e. QresFEP's rule; Gly CA type C223 would break Gly->X because OPLS-AA/M has no C223-C135 terms) | all terminal (anchored at CA) |
+| 42 Pro pairs | 0/42; 11-26 bonded terms need A/B switching (N/CA typed as Pro: N239/C246) | the ghost Pro ring at the non-Pro end is a **dual** junction (CA and N) |
+
+So the first builder target for T4 is concrete: emit FEP bonded switching for the
+`switched_terms`, and treat the dual-junction ghost ring (remove/soften the ring terms
+that constrain the real N-CA geometry at the non-Pro endpoint, with the correction
+accounted for) — then validate with the endpoint-energy harness.
