@@ -504,6 +504,16 @@ module md
   character(len=200)        :: gcmc_trials_file = ''
   integer                   :: gcmc_unit = -1, gcmc_states_unit = -1, gcmc_trials_unit = -1
   logical                   :: gcmc_accept = .true.    ! off: evaluate every trial, accept none
+  ! trial energy: full evaluation, the moved water only (fast), or both (check)
+  integer, parameter        :: GCMC_TRIAL_FULL = 1, GCMC_TRIAL_FAST = 2, GCMC_TRIAL_CHECK = 3
+  integer                   :: gcmc_trial_mode = GCMC_TRIAL_FULL
+  logical                   :: gcmc_light = .false.    ! pot_energy without the pair terms
+  type(lrf_type), allocatable :: gcmc_lrf_save(:)      ! LRF fields of the current state
+  type(nb_type), allocatable :: gcmc_pw_list(:)        ! solute-water pairs of the moved water
+  integer(ai), allocatable  :: gcmc_ww_list(:)         ! waters paired with the moved water
+  integer                   :: gcmc_npw = 0, gcmc_nww = 0, gcmc_nqw = 0
+  integer                   :: gcmc_check_n = 0        ! trials compared in check mode
+  real(8)                   :: gcmc_check_max = 0.0d0  ! largest |fast - full| (kcal/mol)
   ! running state
   logical                   :: gcmc_trial = .false.    ! a trial energy evaluation is in progress
   integer                   :: gcmc_n_ghost = 0
@@ -4212,6 +4222,18 @@ logical function initialize()
       if (.not. gcmc_seed_set) gcmc_seed = 1
       yes = prm_get_logical_by_key('empty_start', gcmc_empty_start, .false.)
       yes = prm_get_logical_by_key('accept', gcmc_accept, .true.)
+      yes = prm_get_string_by_key('trial_energy', instring, 'full')
+      select case (trim(instring))
+      case ('full')
+        gcmc_trial_mode = GCMC_TRIAL_FULL
+      case ('fast')
+        gcmc_trial_mode = GCMC_TRIAL_FAST
+      case ('check')
+        gcmc_trial_mode = GCMC_TRIAL_CHECK
+      case default
+        write(*,'(a)') '>>> ERROR: trial_energy must be full, fast or check (section gcmc).'
+        initialize = .false.
+      end select
       yes = prm_get_real8_by_key('overlap_cutoff', gcmc_overlap, 0.0d0)
       if (gcmc_overlap < 0.0d0) then
         write(*,'(a)') '>>> ERROR: overlap_cutoff must not be negative (section gcmc).'
@@ -16630,7 +16652,7 @@ subroutine pot_energy
     end if
 
     ! q-q nonbonded interactions (skip if doing bonded-only minimization)
-    if (.not. min_bonded_only) then
+    if (.not. min_bonded_only .and. .not. gcmc_light) then
       if(.not. qq_use_library_charges) then
         if(ivdw_rule .eq. 1 ) then
           call nonbond_qq
@@ -16842,6 +16864,7 @@ subroutine pot_energy_nonbonds
 
   else !simulation sphere SBC
 
+    if (.not. gcmc_light) then
     select case(ivdw_rule)
       case(VDW_GEOMETRIC)
         call nonbond_pp
@@ -16870,6 +16893,7 @@ subroutine pot_energy_nonbonds
           call nonbon2_ww
         end if
     end select
+    end if
 
     ! on demand: taylor expansion of the electric field from charge groups beyond rcutoff
     if (use_LRF) then
@@ -19926,9 +19950,9 @@ subroutine gcmc_init
   n_real = nwat - n_fixed - gcmc_n_ghost
 
   if (gcmc_mode == GCMC_MODE_OPEN) then
-    write(*,10) 'open'
+    write(*,10) 'Region mode', 'open'
   else
-    write(*,10) 'closed'
+    write(*,10) 'Region mode', 'closed'
     write(*,20) 'Wall force constant', gcmc_fk_wall
   end if
   write(*,30) gcmc_center
@@ -19944,6 +19968,17 @@ subroutine gcmc_init
   write(*,50) 'Trial moves per batch', gcmc_moves
   if (gcmc_overlap > 0.0d0) write(*,20) 'Overlap pre-screen distance', gcmc_overlap
   if (.not. gcmc_accept) write(*,'(a)') 'Trial moves are evaluated but never accepted (accept off)'
+  select case (gcmc_trial_mode)
+  case (GCMC_TRIAL_FULL)
+    write(*,10) 'Trial energy', 'full'
+  case (GCMC_TRIAL_FAST)
+    write(*,10) 'Trial energy', 'fast'
+  case (GCMC_TRIAL_CHECK)
+    write(*,10) 'Trial energy', 'check'
+  end select
+  if (gcmc_trial_mode /= GCMC_TRIAL_FULL .and. .not. equilibrium_simulation) then
+    call die('GCMC: trial_energy fast and check need fixed lambdas')
+  end if
   write(*,50) 'Interacting waters', n_real
   write(*,50) 'Ghost waters in the pool', gcmc_n_ghost
   if (gcmc_mode == GCMC_MODE_CLOSED) write(*,50) 'Waters owned by the region', n_owned
@@ -19951,7 +19986,7 @@ subroutine gcmc_init
   if (gcmc_n_ghost == 0 .and. gcmc_moves > 0) then
     write(*,'(a)') '>>> WARNING: the ghost pool is empty; the first insertion attempt will stop the run.'
   end if
-10 format('Region mode',t41,'= ',a12)
+10 format(a,t41,'= ',a12)
 20 format(a,t41,'= ',f12.4)
 30 format('Region centre',t41,'= ',3f10.3)
 40 format(a,t41,'= ',f12.6)
@@ -20037,10 +20072,15 @@ subroutine gcmc_summary
   write(*,30) 'Batches of moves', gcmc_batches
   write(*,30) 'Eligible waters in the region', gcmc_n_region
   write(*,30) 'Ghost waters left in the pool', gcmc_n_ghost
+  if (gcmc_trial_mode == GCMC_TRIAL_CHECK) then
+    write(*,30) 'Trials compared, fast vs full', gcmc_check_n
+    write(*,40) 'Largest |fast - full| trial energy', gcmc_check_max
+  end if
   write(*,'(80a)') '==============================================================================='
 10 format(16x, 3a10)
 20 format(a,t17, 2i10, f10.4)
 30 format(a,t41,'= ',i12)
+40 format(a,t41,'= ',es12.3)
 end subroutine gcmc_summary
 
 
@@ -20253,6 +20293,381 @@ subroutine gcmc_wall
 end subroutine gcmc_wall
 
 
+subroutine gcmc_lrf_add(jg, i, sgn)
+!!-------------------------------------------------------------------------------
+!!  Add (sgn 1) or remove (sgn -1) the field of atom i in the LRF expansion of
+!!  charge group jg, with the arithmetic of the pair-list builders.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: jg, i, sgn
+  integer :: i3
+  real(8) :: dr(3), r2, field0, field1, field2
+
+  i3 = i*3-3
+  dr(1) = x(i3+1) - lrf(jg)%cgp_cent(1)
+  dr(2) = x(i3+2) - lrf(jg)%cgp_cent(2)
+  dr(3) = x(i3+3) - lrf(jg)%cgp_cent(3)
+  r2 = dr(1)*dr(1) + dr(2)*dr(2) + dr(3)*dr(3)
+  field0=crg(i)/(r2*sqrt(r2))
+  if (sgn < 0) field0 = -field0
+  lrf(jg)%phi0=lrf(jg)%phi0+field0*r2
+  lrf(jg)%phi1(1)=lrf(jg)%phi1(1)-field0*dr(1)
+  lrf(jg)%phi1(2)=lrf(jg)%phi1(2)-field0*dr(2)
+  lrf(jg)%phi1(3)=lrf(jg)%phi1(3)-field0*dr(3)
+  field1=3.*field0/r2
+  lrf(jg)%phi2(1)=lrf(jg)%phi2(1)+field1*dr(1)*dr(1)-field0
+  lrf(jg)%phi2(2)=lrf(jg)%phi2(2)+field1*dr(1)*dr(2)
+  lrf(jg)%phi2(3)=lrf(jg)%phi2(3)+field1*dr(1)*dr(3)
+  lrf(jg)%phi2(4)=lrf(jg)%phi2(4)+field1*dr(2)*dr(1)
+  lrf(jg)%phi2(5)=lrf(jg)%phi2(5)+field1*dr(2)*dr(2)-field0
+  lrf(jg)%phi2(6)=lrf(jg)%phi2(6)+field1*dr(2)*dr(3)
+  lrf(jg)%phi2(7)=lrf(jg)%phi2(7)+field1*dr(3)*dr(1)
+  lrf(jg)%phi2(8)=lrf(jg)%phi2(8)+field1*dr(3)*dr(2)
+  lrf(jg)%phi2(9)=lrf(jg)%phi2(9)+field1*dr(3)*dr(3)-field0
+  field2=-field1/r2
+  lrf(jg)%phi3(1 )=lrf(jg)%phi3(1 )+field2*(5.*dr(1)*dr(1)*dr(1)-r2*3.*dr(1))
+  lrf(jg)%phi3(2 )=lrf(jg)%phi3(2 )+field2*(5.*dr(1)*dr(1)*dr(2)-r2*dr(2))
+  lrf(jg)%phi3(3 )=lrf(jg)%phi3(3 )+field2*(5.*dr(1)*dr(1)*dr(3)-r2*dr(3))
+  lrf(jg)%phi3(4 )=lrf(jg)%phi3(4 )+field2*(5.*dr(1)*dr(2)*dr(1)-r2*dr(2))
+  lrf(jg)%phi3(5 )=lrf(jg)%phi3(5 )+field2*(5.*dr(1)*dr(2)*dr(2)-r2*dr(1))
+  lrf(jg)%phi3(6 )=lrf(jg)%phi3(6 )+field2*(5.*dr(1)*dr(2)*dr(3))
+  lrf(jg)%phi3(7 )=lrf(jg)%phi3(7 )+field2*(5.*dr(1)*dr(3)*dr(1)-r2*dr(3))
+  lrf(jg)%phi3(8 )=lrf(jg)%phi3(8 )+field2*(5.*dr(1)*dr(3)*dr(2))
+  lrf(jg)%phi3(9 )=lrf(jg)%phi3(9 )+field2*(5.*dr(1)*dr(3)*dr(3)-r2*dr(1))
+  lrf(jg)%phi3(10)=lrf(jg)%phi3(10)+field2*(5.*dr(2)*dr(1)*dr(1)-r2*dr(2))
+  lrf(jg)%phi3(11)=lrf(jg)%phi3(11)+field2*(5.*dr(2)*dr(1)*dr(2)-r2*dr(1))
+  lrf(jg)%phi3(12)=lrf(jg)%phi3(12)+field2*(5.*dr(2)*dr(1)*dr(3))
+  lrf(jg)%phi3(13)=lrf(jg)%phi3(13)+field2*(5.*dr(2)*dr(2)*dr(1)-r2*dr(1))
+  lrf(jg)%phi3(14)=lrf(jg)%phi3(14)+field2*(5.*dr(2)*dr(2)*dr(2)-r2*3.*dr(2))
+  lrf(jg)%phi3(15)=lrf(jg)%phi3(15)+field2*(5.*dr(2)*dr(2)*dr(3)-r2*dr(3))
+  lrf(jg)%phi3(16)=lrf(jg)%phi3(16)+field2*(5.*dr(2)*dr(3)*dr(1))
+  lrf(jg)%phi3(17)=lrf(jg)%phi3(17)+field2*(5.*dr(2)*dr(3)*dr(2)-r2*dr(3))
+  lrf(jg)%phi3(18)=lrf(jg)%phi3(18)+field2*(5.*dr(2)*dr(3)*dr(3)-r2*dr(2))
+  lrf(jg)%phi3(19)=lrf(jg)%phi3(19)+field2*(5.*dr(3)*dr(1)*dr(1)-r2*dr(3))
+  lrf(jg)%phi3(20)=lrf(jg)%phi3(20)+field2*(5.*dr(3)*dr(1)*dr(2))
+  lrf(jg)%phi3(21)=lrf(jg)%phi3(21)+field2*(5.*dr(3)*dr(1)*dr(3)-r2*dr(1))
+  lrf(jg)%phi3(22)=lrf(jg)%phi3(22)+field2*(5.*dr(3)*dr(2)*dr(1))
+  lrf(jg)%phi3(23)=lrf(jg)%phi3(23)+field2*(5.*dr(3)*dr(2)*dr(2)-r2*dr(3))
+  lrf(jg)%phi3(24)=lrf(jg)%phi3(24)+field2*(5.*dr(3)*dr(2)*dr(3)-r2*dr(2))
+  lrf(jg)%phi3(25)=lrf(jg)%phi3(25)+field2*(5.*dr(3)*dr(3)*dr(1)-r2*dr(1))
+  lrf(jg)%phi3(26)=lrf(jg)%phi3(26)+field2*(5.*dr(3)*dr(3)*dr(2)-r2*dr(2))
+  lrf(jg)%phi3(27)=lrf(jg)%phi3(27)+field2*(5.*dr(3)*dr(3)*dr(3)-r2*3.*dr(3))
+end subroutine gcmc_lrf_add
+
+
+subroutine gcmc_push_ww(ja)
+!!  Append a water (by its oxygen) to the pair list of the moved water.
+  integer, intent(in) :: ja
+  integer(ai), allocatable :: tmp(:)
+
+  if (.not. allocated(gcmc_ww_list)) allocate(gcmc_ww_list(max(nwat, 16)))
+  if (gcmc_nww >= size(gcmc_ww_list)) then
+    allocate(tmp(2*size(gcmc_ww_list)))
+    tmp(1:gcmc_nww) = gcmc_ww_list(1:gcmc_nww)
+    call move_alloc(tmp, gcmc_ww_list)
+  end if
+  gcmc_nww = gcmc_nww + 1
+  gcmc_ww_list(gcmc_nww) = ja
+end subroutine gcmc_push_ww
+
+
+subroutine gcmc_push_pw(i, j, LJ_code)
+!!  Append a solute-water atom pair to the pair list of the moved water.
+  integer, intent(in) :: i, j, LJ_code
+  type(nb_type), allocatable :: tmp(:)
+
+  if (.not. allocated(gcmc_pw_list)) allocate(gcmc_pw_list(1024))
+  if (gcmc_npw >= size(gcmc_pw_list)) then
+    allocate(tmp(2*size(gcmc_pw_list)))
+    tmp(1:gcmc_npw) = gcmc_pw_list(1:gcmc_npw)
+    call move_alloc(tmp, gcmc_pw_list)
+  end if
+  gcmc_npw = gcmc_npw + 1
+  gcmc_pw_list(gcmc_npw)%i = i
+  gcmc_pw_list(gcmc_npw)%j = j
+  gcmc_pw_list(gcmc_npw)%LJcod = LJ_code
+  gcmc_pw_list(gcmc_npw)%cgp_pair = 0
+end subroutine gcmc_push_pw
+
+
+subroutine gcmc_water_partners(iw, sgn)
+!!-------------------------------------------------------------------------------
+!!  Pair lists of water iw alone, with the cut-off rules of make_pair_lists
+!!  (sphere): water-water by oxygen distance, solute-water by switch atom or
+!!  by any atom of the charge group, Q-atom-water by distance from xpcent.
+!!  With LRF, partners beyond the cut-off exchange fields with the water:
+!!  sgn 1 (insertion) adds the water to their expansions and builds its own;
+!!  sgn -1 (deletion) takes the water out of theirs.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: iw, sgn
+  integer :: jw, ja, jo, ig, gw, ia, i, j, is, k, LJ_code, inside
+  real(8) :: r2, rcut2, RcLRF2, xo(3)
+
+  jo = nat_solute + 3*iw - 2
+  gw = 0
+  if (use_LRF) gw = iwhich_cgp(jo)   ! the group map exists only with LRF
+  xo(:) = x(3*jo-2:3*jo)
+  gcmc_nww = 0
+  gcmc_npw = 0
+  gcmc_nqw = 0
+  RcLRF2 = RcLRF*RcLRF
+
+  if (use_LRF .and. sgn > 0) then
+    ! the water's own expansion, as in cgp_centers
+    lrf(gw)%cgp_cent(:) = 0.
+    lrf(gw)%phi0 = 0.
+    lrf(gw)%phi1(:) = 0.
+    lrf(gw)%phi2(:) = 0.
+    lrf(gw)%phi3(:) = 0.
+    do k = cgp(gw)%first, cgp(gw)%last
+      lrf(gw)%cgp_cent(:) = lrf(gw)%cgp_cent(:) + x(cgpatom(k)*3-2:cgpatom(k)*3)
+    end do
+    lrf(gw)%cgp_cent(:) = lrf(gw)%cgp_cent(:)/real(cgp(gw)%last - cgp(gw)%first +1)
+  end if
+
+  ! --- water-water
+  rcut2 = Rcww*Rcww
+  do jw = 1, nwat
+    if (jw == iw) cycle
+    ja = nat_solute + 3*jw - 2
+    if (excl(ja)) cycle
+    r2 = ( xo(1) - x(3*ja-2) )**2 &
+      +( xo(2) - x(3*ja-1) )**2 &
+      +( xo(3) - x(3*ja) )**2
+    if (r2 <= rcut2) then
+      call gcmc_push_ww(ja)
+    else if (use_LRF .and. r2 <= RcLRF2) then
+      do k = 0, 2
+        call gcmc_lrf_add(iwhich_cgp(ja), jo + k, sgn)
+      end do
+      if (sgn > 0) then
+        do k = 0, 2
+          call gcmc_lrf_add(gw, ja + k, 1)
+        end do
+      end if
+    end if
+  end do
+
+  ! --- solute-water
+  rcut2 = Rcpw*Rcpw
+  do ig = calculation_assignment%pw%start, calculation_assignment%pw%end
+    is = cgp(ig)%iswitch
+    if (excl(is)) cycle
+    inside = 0
+    if (iuse_switch_atom == 1) then
+      r2 = ( x(3*is-2) - xo(1) )**2 &
+        +( x(3*is-1) - xo(2) )**2 &
+        +( x(3*is) - xo(3) )**2
+      if (r2 <= rcut2) inside = 1
+    else
+      ! any atom of the group; r2 is left at the last atom tried, as in nbpwlis2_lrf
+      ia = cgp(ig)%first
+      do while ((ia <= cgp(ig)%last) .and. (inside == 0))
+        i = cgpatom(ia)
+        r2 = ( x(3*i-2) - xo(1) )**2 &
+          +( x(3*i-1) - xo(2) )**2 &
+          +( x(3*i) - xo(3) )**2
+        if (r2 <= rcut2) inside = 1
+        ia = ia + 1
+      end do
+    end if
+    if (inside == 1) then
+      do ia = cgp(ig)%first, cgp(ig)%last
+        i = cgpatom(ia)
+        if (iqatom(i) /= 0) cycle
+        do j = jo, jo + 2
+          LJ_code = ljcod(iac(i),iac(j))
+          if (iuse_switch_atom == 1) then
+            if ((crg(i) * crg(j) == 0.) &
+              .and. &
+              (iaclib(iac(i))%avdw(LJ_code)*iaclib(iac(j))%avdw(LJ_code) == 0.) &
+              .and. &
+              (iaclib(iac(i))%bvdw(LJ_code)*iaclib(iac(j))%bvdw(LJ_code) == 0.)) &
+              cycle
+          end if
+          call gcmc_push_pw(i, j, LJ_code)
+        end do
+      end do
+    else if (use_LRF .and. r2 <= RcLRF2) then
+      if (sgn > 0) then
+        do ia = cgp(ig)%first, cgp(ig)%last
+          i = cgpatom(ia)
+          if (iqatom(i) /= 0) cycle
+          call gcmc_lrf_add(gw, i, 1)
+        end do
+      end if
+      do k = 0, 2
+        call gcmc_lrf_add(ig, jo + k, sgn)
+      end do
+    end if
+  end do
+
+  ! --- Q-atom-water
+  if (nqat > 0) then
+    r2 = ( xo(1) - xpcent(1) )**2 &
+      +( xo(2) - xpcent(2) )**2 &
+      +( xo(3) - xpcent(3) )**2
+    if (r2 <= Rcq*Rcq) gcmc_nqw = 1
+  end if
+end subroutine gcmc_water_partners
+
+
+subroutine gcmc_pair_energy(iw, Ep)
+!!-------------------------------------------------------------------------------
+!!  Pair energy of water iw with everything in its pair lists (built by
+!!  gcmc_water_partners), from the same kernels as pot_energy_nonbonds: the
+!!  global lists are set aside, replaced by those of the one water, and put back.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: iw
+  real(8), intent(out) :: Ep
+  integer(ai), allocatable :: keep_ww(:), keep_qw(:)
+  type(nb_type), allocatable :: keep_pw(:)
+  integer :: kpw, kww, kqw, kpp, kqp, jw, n, istate
+
+  kpw = nbpw_pair
+  kww = nbww_pair
+  kqw = nbqw_pair
+  kpp = nbpp_pair
+  kqp = nbqp_pair
+  call move_alloc(nbww, keep_ww)
+  call move_alloc(nbpw, keep_pw)
+  call move_alloc(nbqw, keep_qw)
+  allocate(nbww(nwat + gcmc_nww + 1), nbpw(max(gcmc_npw, 1)), nbqw(1), stat=alloc_status)
+  call check_alloc('GCMC trial pair lists')
+
+  ! water-water: an empty sublist for every water but iw
+  n = 0
+  do jw = calculation_assignment%ww%start, calculation_assignment%ww%end
+    if (jw == iw .and. gcmc_nww > 0) then
+      nbww(n+1:n+gcmc_nww) = gcmc_ww_list(1:gcmc_nww)
+      n = n + gcmc_nww
+    end if
+    n = n + 1
+    nbww(n) = 0
+  end do
+  nbww_pair = n
+  if (gcmc_npw > 0) nbpw(1:gcmc_npw) = gcmc_pw_list(1:gcmc_npw)
+  nbpw_pair = gcmc_npw
+  nbqw(1) = nat_solute + 3*iw - 2
+  nbqw_pair = gcmc_nqw
+  nbpp_pair = 0
+  nbqp_pair = 0
+
+  E%pw%el = 0.0
+  E%pw%vdw = 0.0
+  E%ww%el = 0.0
+  E%ww%vdw = 0.0
+  do istate = 1, nstates
+    EQ(istate)%qw%el = 0.0
+    EQ(istate)%qw%vdw = 0.0
+  end do
+
+  select case(ivdw_rule)
+    case(VDW_GEOMETRIC)
+      call nonbond_pw
+      if(natom > nat_solute) then
+        if(solvent_type == SOLVENT_SPC) then
+          call nonbond_ww_spc
+          call nonbond_qw_spc
+        elseif(solvent_type == SOLVENT_3ATOM) then
+          call nonbond_3atomsolvent
+          call nonbond_qw_3atom
+        end if
+      end if
+    case(VDW_ARITHMETIC)
+      if(natom > nat_solute) then
+        call nonbon2_pw
+        call nonbon2_qw
+        call nonbon2_ww
+      end if
+  end select
+
+  Ep = E%pw%el + E%pw%vdw + E%ww%el + E%ww%vdw
+  do istate = 1, nstates
+    Ep = Ep + (EQ(istate)%qw%el + EQ(istate)%qw%vdw)*EQ(istate)%lambda
+  end do
+
+  deallocate(nbww, nbpw, nbqw)
+  call move_alloc(keep_ww, nbww)
+  call move_alloc(keep_pw, nbpw)
+  call move_alloc(keep_qw, nbqw)
+  nbpw_pair = kpw
+  nbww_pair = kww
+  nbqw_pair = kqw
+  nbpp_pair = kpp
+  nbqp_pair = kqp
+end subroutine gcmc_pair_energy
+
+
+subroutine gcmc_light_energy(L)
+!!  Potential energy without the pair terms (bonded terms, restraints, LRF).
+  real(8), intent(out) :: L
+
+  gcmc_light = .true.
+  gcmc_trial = .true.
+  call pot_energy
+  gcmc_trial = .false.
+  gcmc_light = .false.
+  L = E%potential
+end subroutine gcmc_light_energy
+
+
+subroutine gcmc_fast_start(L_cur)
+!!  Reference for fast trials: the light energy and the LRF fields of the
+!!  current state, whose lists and full energy are fresh.
+  real(8), intent(out) :: L_cur
+
+  call gcmc_light_energy(L_cur)
+  if (use_LRF) then
+    if (.not. allocated(gcmc_lrf_save)) then
+      allocate(gcmc_lrf_save(size(lrf)), stat=alloc_status)
+      call check_alloc('GCMC LRF copy')
+    end if
+    gcmc_lrf_save(:) = lrf(:)
+  end if
+end subroutine gcmc_fast_start
+
+
+subroutine gcmc_fast_restore
+!!  Undo the LRF changes of a rejected fast trial.
+  if (use_LRF) lrf(:) = gcmc_lrf_save(:)
+end subroutine gcmc_fast_restore
+
+
+subroutine gcmc_fast_trial(iw, sgn, U_cur, L_cur, U_new)
+!!-------------------------------------------------------------------------------
+!!  Energy after inserting (sgn 1) or deleting (sgn -1) water iw, from the pair
+!!  energy of that water and the light energy of the new state:
+!!      U_new = (U_cur - L_cur) + sgn*E_pair + L_new
+!!  On entry the water is switched on, at its new position for an insertion and
+!!  at its old one for a deletion; a deletion leaves it switched off and parked.
+!!-------------------------------------------------------------------------------
+  integer, intent(in) :: iw, sgn
+  real(8), intent(in) :: U_cur, L_cur
+  real(8), intent(out) :: U_new
+  real(8) :: Ep, L_new
+
+  call gcmc_water_partners(iw, sgn)
+  call gcmc_pair_energy(iw, Ep)
+  if (sgn < 0) then
+    call gcmc_set_water(iw, .false.)
+    call gcmc_park(iw)
+  end if
+  call gcmc_light_energy(L_new)
+  U_new = (U_cur - L_cur) + dble(sgn)*Ep + L_new
+end subroutine gcmc_fast_trial
+
+
+subroutine gcmc_check_record(U_fast, U_full)
+!!  Check mode: keep the largest difference between the two trial energies.
+  real(8), intent(in) :: U_fast, U_full
+
+  if (.not. (ieee_is_finite(U_fast) .and. ieee_is_finite(U_full))) return
+  if (abs(U_full) > 1.0d6) return   ! overlapping insertions: both huge, not compared
+  gcmc_check_n = gcmc_check_n + 1
+  gcmc_check_max = max(gcmc_check_max, abs(U_fast - U_full))
+end subroutine gcmc_check_record
+
+
 subroutine gcmc_write_trial(move, n_reg, pos, dU, accepted)
 !!  One line of the optional trial log ([files] gcmc_trials).
   integer, intent(in) :: move, n_reg
@@ -20272,13 +20687,16 @@ subroutine gcmc_batch
 !!-------------------------------------------------------------------------------
 !!  One batch of insertion and deletion trials. Called at a pair-list update
 !!  step, after make_pair_lists and before the force evaluation of the MD step,
-!!  so the lists and LRF fields of the starting state are fresh. Every trial
-!!  rebuilds the lists and evaluates the full potential energy.
+!!  so the lists and LRF fields of the starting state are fresh.
+!!  trial_energy full: every trial rebuilds the lists and evaluates the full
+!!  potential energy. fast: only the moved water's pairs and the light terms
+!!  (gcmc_fast_trial); an accepted move is followed by a full evaluation.
+!!  check: both, and the full energy decides.
 !!-------------------------------------------------------------------------------
   integer :: imove, iw, k, n_reg, i3, pick, accepted
   integer, allocatable :: reg(:)
-  real(8) :: U_cur, U_new, lnacc, beta, pos(3), xsave(9), vsave(9)
-  logical :: accept, lists_current
+  real(8) :: U_cur, U_new, U_fast, L_cur, lnacc, beta, pos(3), xsave(9), vsave(9)
+  logical :: accept, lists_current, use_fast
 
   beta = 1.0d0/(boltz*Temp0)
   allocate(reg(nwat), stat=alloc_status)
@@ -20288,7 +20706,13 @@ subroutine gcmc_batch
   lists_current = .true.
   accepted = 0
   U_cur = 0.0d0
-  if (gcmc_moves > 0) call gcmc_energy(U_cur, .false.)
+  L_cur = 0.0d0
+  U_fast = 0.0d0
+  use_fast = gcmc_trial_mode /= GCMC_TRIAL_FULL
+  if (gcmc_moves > 0) then
+    call gcmc_energy(U_cur, .false.)
+    if (use_fast) call gcmc_fast_start(L_cur)
+  end if
 
   do imove = 1, gcmc_moves
     if (gcmc_rand() < 0.5d0) then
@@ -20313,7 +20737,13 @@ subroutine gcmc_batch
 
       call gcmc_place_water(iw, pos)
       call gcmc_set_water(iw, .true.)
-      call gcmc_energy(U_new, .true.)
+      if (use_fast) call gcmc_fast_trial(iw, 1, U_cur, L_cur, U_fast)
+      if (gcmc_trial_mode == GCMC_TRIAL_FAST) then
+        U_new = U_fast
+      else
+        call gcmc_energy(U_new, .true.)
+        if (use_fast) call gcmc_check_record(U_fast, U_new)
+      end if
 
       accept = .false.
       if (ieee_is_finite(U_new)) then
@@ -20339,12 +20769,18 @@ subroutine gcmc_batch
         gcmc_n_ghost = gcmc_n_ghost - 1
         gcmc_ins_acc = gcmc_ins_acc + 1
         accepted = accepted + 1
-        U_cur = U_new
+        if (gcmc_trial_mode == GCMC_TRIAL_FAST) then
+          call gcmc_energy(U_cur, .true.)
+        else
+          U_cur = U_new
+        end if
+        if (use_fast) call gcmc_fast_start(L_cur)
         lists_current = .true.
       else
         call gcmc_set_water(iw, .false.)
         call gcmc_park(iw)
-        lists_current = .false.
+        if (use_fast) call gcmc_fast_restore
+        if (gcmc_trial_mode /= GCMC_TRIAL_FAST) lists_current = .false.
       end if
 
     else
@@ -20364,8 +20800,18 @@ subroutine gcmc_batch
           cycle
         end if
       end if
-      call gcmc_park(iw)
-      call gcmc_energy(U_new, .true.)
+      if (use_fast) then
+        call gcmc_set_water(iw, .true.)
+        call gcmc_fast_trial(iw, -1, U_cur, L_cur, U_fast)
+      else
+        call gcmc_park(iw)
+      end if
+      if (gcmc_trial_mode == GCMC_TRIAL_FAST) then
+        U_new = U_fast
+      else
+        call gcmc_energy(U_new, .true.)
+        if (use_fast) call gcmc_check_record(U_fast, U_new)
+      end if
 
       accept = .false.
       if (ieee_is_finite(U_new)) then
@@ -20386,13 +20832,19 @@ subroutine gcmc_batch
         gcmc_n_ghost = gcmc_n_ghost + 1
         gcmc_del_acc = gcmc_del_acc + 1
         accepted = accepted + 1
-        U_cur = U_new
+        if (gcmc_trial_mode == GCMC_TRIAL_FAST) then
+          call gcmc_energy(U_cur, .true.)
+        else
+          U_cur = U_new
+        end if
+        if (use_fast) call gcmc_fast_start(L_cur)
         lists_current = .true.
       else
         x(i3+1:i3+9) = xsave(:)
         v(i3+1:i3+9) = vsave(:)
         call gcmc_set_water(iw, .true.)
-        lists_current = .false.
+        if (use_fast) call gcmc_fast_restore
+        if (gcmc_trial_mode /= GCMC_TRIAL_FAST) lists_current = .false.
       end if
     end if
   end do
