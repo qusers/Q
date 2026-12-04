@@ -98,8 +98,15 @@ def ddG_json_path(mapping_json: str) -> str:
     return str(path.with_name(f"{path.stem}_ddG.json"))
 
 
-def parse_qprep_total_charge(qprep_out_path: Path) -> int:
+def parse_qprep_total_charge(qprep_out_path: Path, charge_offset: float = 0.0) -> int:
     """Parse and validate the included system charge from a qprep output file.
+
+    Args:
+        qprep_out_path: The qprep output to read.
+        charge_offset: A known, deliberate non-integral contribution to subtract before
+            the check. A dual-topology residue lists both endpoints' atoms with their
+            library charges, so qprep's static sum can differ from every physical state
+            by a fixed amount; the FEP file, not the topology, sets those atoms' charges.
 
     Raises:
         ValueError: If the charge line is absent or its value is non-integral.
@@ -108,7 +115,7 @@ def parse_qprep_total_charge(qprep_out_path: Path) -> int:
     for line in qprep_out_path.read_text().splitlines():
         match = charge_pat.search(line)
         if match:
-            charge = float(match.group(1))
+            charge = float(match.group(1)) - charge_offset
             integer_charge = round(charge)
             if abs(charge - integer_charge) > 1e-6:
                 raise ValueError(
@@ -119,12 +126,14 @@ def parse_qprep_total_charge(qprep_out_path: Path) -> int:
     raise ValueError(f"Could not find 'total charge of not excluded' in {qprep_out_path}")
 
 
-def qprep_error_check(qprep_out_path: Path, ff_name: str) -> None:
+def qprep_error_check(qprep_out_path: Path, ff_name: str, charge_offset: float = 0.0) -> None:
     """Check for errors in the qprep.out file and raise an exception if any are found.
 
     Args:
         qprep_out_path: Path to the qprep.out file.
         ff_name: name of the forcefield to point user to the .lib & .prm files.
+        charge_offset: Known non-integral contribution passed to
+            :func:`parse_qprep_total_charge`.
 
     Raises:
         QprepError: If any errors are found in the qprep.out file.
@@ -147,7 +156,7 @@ def qprep_error_check(qprep_out_path: Path, ff_name: str) -> None:
     charge_lines = [line for line in outfile_lines if "total charge of not excluded:" in line]
     if charge_lines:
         try:
-            parse_qprep_total_charge(qprep_out_path)
+            parse_qprep_total_charge(qprep_out_path, charge_offset)
         except ValueError as error:
             error_lines.append(str(error))
 
@@ -172,6 +181,7 @@ def run_qprep(
     input_file: str = "qprep.inp",
     output_file: str = "qprep.out",
     ff_name: str = "AMBER14sb",
+    charge_offset: float = 0.0,
 ) -> subprocess.CompletedProcess:
     """Run qprep and check for errors.
 
@@ -180,6 +190,8 @@ def run_qprep(
         input_file: Input file name (default: qprep.inp).
         output_file: Output file name for inspection (default: qprep.out).
         ff_name: Force field name for error messages.
+        charge_offset: Known non-integral contribution to the included charge, see
+            :func:`parse_qprep_total_charge`.
 
     Returns:
         CompletedProcess result.
@@ -192,7 +204,7 @@ def run_qprep(
     result = subprocess.run(cmd, shell=True, text=True)
 
     # Always check for errors in output file
-    qprep_error_check(Path(output_file), ff_name)
+    qprep_error_check(Path(output_file), ff_name, charge_offset)
 
     return result
 

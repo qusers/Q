@@ -826,7 +826,8 @@ class QresFEP:
 
     def run_qprep(self) -> None:
         """Build the topology and read back the atom numbering Q assigned."""
-        self._run_qprep("qprep.inp", "qprep.out")
+        self._check_state_charges()
+        self._run_qprep("qprep.inp", "qprep.out", charge_offset=self.hybrid_charge_offset())
         self._read_topology_atom_ids()
         self._read_topology_size()
 
@@ -857,13 +858,67 @@ class QresFEP:
             )
         self.system_size = size
 
-    def _run_qprep(self, input_file: str, output_file: str, check: bool = True) -> None:
+    def state_charges(self) -> dict[str, float]:
+        """Net charge of the hybrid residue in each state the two FEP stages define.
+
+        Keys are ``wild_type`` (stage 1, state A), ``intermediate`` (the state the two
+        stages share: wild-type side chain discharged, mutant not yet charged) and
+        ``mutant`` (stage 2, state B). These are the charges Q simulates; the hybrid
+        library's own charges are overridden by the FEP file for every hybrid atom.
+        """
+        def total(is_first_stage: bool, state: int) -> float:
+            return sum(
+                float(self._charge_pair(entry.split()[1], entry.split()[3], is_first_stage)[state])
+                for entry in self.merged_lib["[atoms]"]
+            )
+
+        return {
+            "wild_type": total(True, 0),
+            "intermediate": total(True, 1),
+            "mutant": total(False, 1),
+        }
+
+    def _check_state_charges(self) -> None:
+        """Refuse a hybrid whose simulated states do not each carry an integral charge."""
+        charges = self.state_charges()
+        stage_two_start = sum(
+            float(self._charge_pair(entry.split()[1], entry.split()[3], False)[0])
+            for entry in self.merged_lib["[atoms]"]
+        )
+        if abs(stage_two_start - charges["intermediate"]) > 1e-6:
+            raise MutationError(
+                f"{self.name}: stage 1 ends at charge {charges['intermediate']:.3f} but stage 2 "
+                f"starts at {stage_two_start:.3f}"
+            )
+        bad = {state: q for state, q in charges.items() if abs(q - round(q)) > 1e-6}
+        if bad:
+            detail = ", ".join(f"{state} {q:.3f}" for state, q in bad.items())
+            raise MutationError(f"{self.name}: hybrid residue has non-integral state charge(s): {detail}")
+
+    def hybrid_charge_offset(self) -> float:
+        """How far qprep's static sum over the hybrid library is from the wild-type state.
+
+        qprep adds up the library charges of every hybrid atom, wild-type and mutant
+        alike. For most mutations both side chains are neutral groups and this offset is
+        zero (or integral, for charge-changing mutations, where the reference leg is
+        charge-matched separately). To or from glycine it is not: the hybrid keeps the
+        non-glycine alpha carbon and adds glycine's alpha hydrogens (or vice versa), so
+        the library sums to a fraction that no simulated state has. Only the fractional
+        part matters for qprep's integral-charge check.
+        """
+        library = sum(float(entry.split()[3]) for entry in self.merged_lib["[atoms]"])
+        offset = library - self.state_charges()["wild_type"]
+        return offset - round(offset)
+
+    def _run_qprep(
+        self, input_file: str, output_file: str, check: bool = True, charge_offset: float = 0.0
+    ) -> None:
         qprep_path = CLUSTER_DICT[self.cluster]["QPREP"]
         cwd = Path.cwd()
         try:
             os.chdir(self.inputfiles)
             if check:
-                run_qprep(qprep_path, input_file, output_file, self.force_field)
+                run_qprep(qprep_path, input_file, output_file, self.force_field, charge_offset)
             else:
                 # The probe run is *expected* to report missing parameters, so
                 # run_qprep's error check would reject it. qprep reads its

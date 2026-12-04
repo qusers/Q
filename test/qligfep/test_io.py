@@ -179,6 +179,34 @@ class TestQprepErrorCheck:
         with pytest.raises(QprepAtomLibMissingError):
             qprep_error_check(output_file, "AMBER14sb")
 
+    def test_non_integral_charge_raises_qprep_error(self, tmp_path):
+        from QligFEP.IO import QprepError, qprep_error_check
+
+        output_file = tmp_path / "qprep.out"
+        output_file.write_text("total charge of not excluded:   2.12\n")
+
+        with pytest.raises(QprepError, match="Non-integral"):
+            qprep_error_check(output_file, "OPLSAAM")
+
+    def test_known_charge_offset_is_subtracted(self, tmp_path):
+        """A dual-topology residue's known library excess does not trip the check."""
+        from QligFEP.IO import parse_qprep_total_charge, qprep_error_check
+
+        output_file = tmp_path / "qprep.out"
+        output_file.write_text("total charge of not excluded:   2.12\n")
+
+        qprep_error_check(output_file, "OPLSAAM", charge_offset=0.12)
+        assert parse_qprep_total_charge(output_file, charge_offset=0.12) == 2
+
+    def test_wrong_charge_offset_still_raises(self, tmp_path):
+        from QligFEP.IO import QprepError, qprep_error_check
+
+        output_file = tmp_path / "qprep.out"
+        output_file.write_text("total charge of not excluded:   2.12\n")
+
+        with pytest.raises(QprepError, match="Non-integral"):
+            qprep_error_check(output_file, "OPLSAAM", charge_offset=0.06)
+
     def test_heavy_atom_missing_raises_atom_lib_error(self, tmp_path):
         """qprep_error_check should raise QprepAtomLibMissingError on heavy atom missing."""
         from QligFEP.IO import QprepAtomLibMissingError, qprep_error_check

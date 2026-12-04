@@ -196,6 +196,70 @@ class TestZeroTorsions:
         assert all(line.split()[-2:] == ["0", "0"] for line in torsions)
 
 
+def _hybrid(tmp_path, mutation):
+    run = QresFEP(
+        mutation=mutation,
+        chain="A",
+        system="protein",
+        force_field="OPLSAAM",
+        cluster="SNELLIUS",
+        workdir=tmp_path,
+    )
+    run.create_environment()
+    run.write_hybrid_lib()
+    return run
+
+
+#: Formal charge of each residue in the OPLS-AA/M library QresFEP uses.
+_FORMAL_CHARGE = {"ASP": -1, "GLU": -1, "LYS": 1, "ARG": 1, "HIP": 1}
+
+_STATE_CHARGE_CASES = [
+    "LEU1ALA", "SER1ALA", "PHE1LEU",            # ordinary side-chain replacements
+    "ASN1GLY", "TYR1GLY", "GLN1GLY",            # into glycine
+    "GLY1ALA", "GLY1ASP",                       # out of glycine
+    "LYS1ALA", "ALA1GLU", "ASP1LYS", "HIP1HIE", # charge-changing
+]
+
+
+class TestHybridChargeStates:
+    """The simulated states of the hybrid residue must carry integral charges.
+
+    qprep only sees the hybrid library, in which both side chains carry their library
+    charges; the FEP files set what Q actually simulates. Glycine mutations are where
+    the two differ by a fraction: the shared alpha carbon changes charge between the
+    endpoints.
+    """
+
+    @pytest.mark.parametrize("mutation", _STATE_CHARGE_CASES)
+    def test_endpoints_carry_the_residues_formal_charges(self, tmp_path, mutation):
+        wild_type, _, mutant = parse_mutation(mutation)
+        charges = _hybrid(tmp_path, mutation).state_charges()
+
+        assert charges["wild_type"] == pytest.approx(_FORMAL_CHARGE.get(wild_type, 0))
+        assert charges["mutant"] == pytest.approx(_FORMAL_CHARGE.get(mutant, 0))
+        assert charges["intermediate"] == pytest.approx(round(charges["intermediate"]))
+
+    @pytest.mark.parametrize("mutation", _STATE_CHARGE_CASES)
+    def test_state_check_accepts_every_supported_case(self, tmp_path, mutation):
+        _hybrid(tmp_path, mutation)._check_state_charges()
+
+    @pytest.mark.parametrize(
+        "mutation,offset",
+        [("LEU1ALA", 0.0), ("LYS1ALA", 0.0), ("ASN1GLY", 0.12), ("TYR1GLY", 0.12), ("GLY1ALA", 0.06)],
+    )
+    def test_library_offset_is_only_fractional_for_glycine(self, tmp_path, mutation, offset):
+        assert _hybrid(tmp_path, mutation).hybrid_charge_offset() == pytest.approx(offset)
+
+    def test_a_non_integral_state_is_refused(self, tmp_path):
+        run = _hybrid(tmp_path, "LEU1ALA")
+        tokens = run.merged_lib["[atoms]"][0].split()
+        tokens[3] = f"{float(tokens[3]) + 0.05:.3f}"  # perturb a shared backbone charge
+        run.merged_lib["[atoms]"][0] = " ".join(tokens) + "\n"
+
+        with pytest.raises(MutationError, match="non-integral state charge"):
+            run._check_state_charges()
+
+
 class TestHeavyAtomMatching:
     @staticmethod
     def _atom(name, xyz):
