@@ -56,7 +56,9 @@ def equilibrate(engine, config, lambdas, restart):
                  lambdas, number, len(stages), stage.steps, stage.stepsize, stage.temperature)
         engine.update_config(
             steps=stage.steps, stepsize=stage.stepsize, temperature=stage.temperature,
-            bath_coupling=stage.bath_coupling, constrain_hydrogens=stage.constrain_hydrogens,
+            # always Berendsen: these stages quench the starting structure with a very short coupling time
+            thermostat="berendsen", bath_coupling=stage.bath_coupling,
+            constrain_hydrogens=stage.constrain_hydrogens,
             constrain_solute=stage.constrain_solute, lambdas=lambdas,
             seq_restraints=[replace(r, k=stage.k_ligand, to_center=stage.to_center)
                             for r in config.seq_restraints],

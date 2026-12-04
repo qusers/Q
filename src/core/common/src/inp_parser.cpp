@@ -1070,7 +1070,7 @@ void InpParser::ensure_fep() {
 
             case 23:
                 if (f.size() != static_cast<size_t>(2 + fep_->states)) {
-                    throw parse_error( "[shake_constraints]: expected two atom indices followed by one distance per state.");
+                    throw parse_error("[shake_constraints]: expected two atom indices followed by one distance per state.");
                 }
                 for (int s = 0; s < fep_->states; s++) {
                     fep_->q_shakes[s].push_back(f[0] + " " + f[1] + " " + f[2 + s]);
@@ -1187,6 +1187,10 @@ void InpParser::parse_md() {
     md.thermostat = value_or(mdv, "thermostat", "berendsen");
     md.bath_coupling = parse_double(value_or(mdv, "bath-coupling", "10"));
     md.random_seed = parse_int(value_or(mdv, "random-seed", "1"));
+    // 1/ps. Default as in Q6: 1 / bath_coupling (bath_coupling is in fs).
+    md.langevin_friction = mdv.count("langevin-friction") ? parse_double(mdv.at("langevin-friction")) : 1000.0 / md.bath_coupling;
+    md.langevin_seed = parse_int(value_or(mdv, "langevin-seed", value_or(mdv, "random-seed", "1")));
+
     md.generate_velocities = mdv.count("initial-temperature") != 0;
     md.initial_temperature = md.generate_velocities ? parse_double(mdv.at("initial-temperature")) : 0.0;
     md.hmr = is_on_value(mdv, "hmr", "off");

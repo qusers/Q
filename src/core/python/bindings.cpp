@@ -127,6 +127,8 @@ py::dict settings_dict(const ParseResult& p) {
     d["temperature"] = md.temperature;
     d["thermostat"] = md.thermostat;
     d["bath_coupling"] = md.bath_coupling;
+    d["langevin_friction"] = md.langevin_friction;
+    d["langevin_seed"] = md.langevin_seed;
     d["constrain_solvent"] = md.constraint_solvent;
     d["constrain_solute"] = md.constraint_solute;
     d["constrain_hydrogens"] = md.constraint_hydrogens;
@@ -396,6 +398,8 @@ PYBIND11_MODULE(QGPU_MODULE_NAME, m) {
         .def_readwrite("temperature", &md_t::temperature)
         .def_readwrite("thermostat", &md_t::thermostat)
         .def_readwrite("bath_coupling", &md_t::bath_coupling)
+        .def_readwrite("langevin_friction", &md_t::langevin_friction)
+        .def_readwrite("langevin_seed", &md_t::langevin_seed)
         .def_readwrite("random_seed", &md_t::random_seed)
         .def_readwrite("initial_temperature", &md_t::initial_temperature)
         .def_readwrite("constraint_solvent", &md_t::constraint_solvent)
