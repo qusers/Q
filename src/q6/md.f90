@@ -501,7 +501,9 @@ module md
   logical                   :: gcmc_empty_start = .false.
   character(len=200)        :: gcmc_file = ''
   character(len=200)        :: gcmc_states_file = ''
-  integer                   :: gcmc_unit = -1, gcmc_states_unit = -1
+  character(len=200)        :: gcmc_trials_file = ''
+  integer                   :: gcmc_unit = -1, gcmc_states_unit = -1, gcmc_trials_unit = -1
+  logical                   :: gcmc_accept = .true.    ! off: evaluate every trial, accept none
   ! running state
   logical                   :: gcmc_trial = .false.    ! a trial energy evaluation is in progress
   integer                   :: gcmc_n_ghost = 0
@@ -1760,6 +1762,7 @@ subroutine close_output_files
     if ( iene_cycle .gt. 0 ) close (11)
     if ( gcmc_unit .ge. 0 ) close (gcmc_unit)
     if ( gcmc_states_unit .ge. 0 ) close (gcmc_states_unit)
+    if ( gcmc_trials_unit .ge. 0 ) close (gcmc_trials_unit)
 end subroutine close_output_files
 
 
@@ -4115,6 +4118,7 @@ logical function initialize()
       ! optional output files of the GCMC moves (used only with a [gcmc] section)
       yes = prm_get_string_by_key('gcmc', gcmc_file, 'gcmc.log')
       yes = prm_get_string_by_key('gcmc_states', gcmc_states_file, '')
+      yes = prm_get_string_by_key('gcmc_trials', gcmc_trials_file, '')
     end if
 
     ! --- grand canonical Monte Carlo of water
@@ -4207,6 +4211,7 @@ logical function initialize()
       gcmc_seed_set = prm_get_integer_by_key('seed', gcmc_seed)
       if (.not. gcmc_seed_set) gcmc_seed = 1
       yes = prm_get_logical_by_key('empty_start', gcmc_empty_start, .false.)
+      yes = prm_get_logical_by_key('accept', gcmc_accept, .true.)
       yes = prm_get_real8_by_key('overlap_cutoff', gcmc_overlap, 0.0d0)
       if (gcmc_overlap < 0.0d0) then
         write(*,'(a)') '>>> ERROR: overlap_cutoff must not be negative (section gcmc).'
@@ -19938,6 +19943,7 @@ subroutine gcmc_init
   write(*,50) 'Steps between batches', gcmc_interval
   write(*,50) 'Trial moves per batch', gcmc_moves
   if (gcmc_overlap > 0.0d0) write(*,20) 'Overlap pre-screen distance', gcmc_overlap
+  if (.not. gcmc_accept) write(*,'(a)') 'Trial moves are evaluated but never accepted (accept off)'
   write(*,50) 'Interacting waters', n_real
   write(*,50) 'Ghost waters in the pool', gcmc_n_ghost
   if (gcmc_mode == GCMC_MODE_CLOSED) write(*,50) 'Waters owned by the region', n_owned
@@ -19978,10 +19984,25 @@ subroutine gcmc_init
     write(gcmc_states_unit,'(a,i0)') '# waters ', nwat
     flush(gcmc_states_unit)
   end if
+
+  if (len_trim(gcmc_trials_file) > 0) then
+    gcmc_trials_unit = freefile()
+    open(unit=gcmc_trials_unit, file=gcmc_trials_file, status='replace', form='formatted', &
+      action='write', err=920)
+    write(gcmc_trials_unit,'(a)') '# GCMC trial moves: one line per energy evaluation'
+    write(gcmc_trials_unit,'(a,f12.5,a,f12.5,a,f12.4,a,f10.3)') '# B ', gcmc_B, '  radius ', &
+      gcmc_radius, '  volume ', gcmc_volume, '  temperature ', Temp0
+    write(gcmc_trials_unit,'(a)') '# move: 1 insertion, -1 deletion; n_region before the move; ' // &
+      'r: oxygen distance from the region centre (A); dU = U_new - U_cur (kcal/mol); ' // &
+      'acc: 1 accepted'
+    write(gcmc_trials_unit,'(a)') '#     step move n_region        r                dU acc'
+    flush(gcmc_trials_unit)
+  end if
   return
 
 900 call die('error opening the GCMC log file')
 910 call die('error opening the GCMC states file')
+920 call die('error opening the GCMC trials file')
 end subroutine gcmc_init
 
 
@@ -20232,6 +20253,21 @@ subroutine gcmc_wall
 end subroutine gcmc_wall
 
 
+subroutine gcmc_write_trial(move, n_reg, pos, dU, accepted)
+!!  One line of the optional trial log ([files] gcmc_trials).
+  integer, intent(in) :: move, n_reg
+  real(8), intent(in) :: pos(3), dU
+  logical, intent(in) :: accepted
+  integer :: iacc
+
+  if (gcmc_trials_unit < 0) return
+  iacc = 0
+  if (accepted) iacc = 1
+  write(gcmc_trials_unit,'(i10,i5,i9,f9.4,es18.9,i4)') istep, move, n_reg, &
+    sqrt(dot_product(pos(:) - gcmc_center(:), pos(:) - gcmc_center(:))), dU, iacc
+end subroutine gcmc_write_trial
+
+
 subroutine gcmc_batch
 !!-------------------------------------------------------------------------------
 !!  One batch of insertion and deletion trials. Called at a pair-list update
@@ -20288,6 +20324,8 @@ subroutine gcmc_batch
           accept = gcmc_rand() < exp(lnacc)
         end if
       end if
+      if (.not. gcmc_accept) accept = .false.
+      call gcmc_write_trial(1, n_reg, pos, U_new - U_cur, accept)
 
       if (accept) then
         if (gcmc_mode == GCMC_MODE_CLOSED) then
@@ -20338,6 +20376,8 @@ subroutine gcmc_batch
           accept = gcmc_rand() < exp(lnacc)
         end if
       end if
+      if (.not. gcmc_accept) accept = .false.
+      call gcmc_write_trial(-1, n_reg, xsave(1:3), U_new - U_cur, accept)
 
       if (accept) then
         gcmc_state(iw) = GCMC_GHOST

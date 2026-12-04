@@ -113,10 +113,18 @@ Section `[gcmc]` switches GCMC on.
 | `seed` | 1 | seed of the GCMC random stream |
 | `empty_start` | off | closed mode: switch the waters inside the region off at the start |
 | `overlap_cutoff` | 0 (off) | reject insertions to, and deletions from, an oxygen position closer than this to a heavy non-Q atom without an energy evaluation |
+| `accept` | `on` | `off` evaluates and logs every trial move but accepts none; the dynamics is then that of `moves 0`. For measuring trial energies (see `gcmc_trials`) |
 
-Section `[files]` takes two optional keys: `gcmc` (log file, default
-`gcmc.log`) and `gcmc_states` (water states per trajectory frame, not written
-by default).
+Section `[files]` takes three optional keys: `gcmc` (log file, default
+`gcmc.log`), `gcmc_states` (water states per trajectory frame, not written
+by default) and `gcmc_trials` (one line per trial move: step, move type,
+waters in the region before the move, oxygen distance from the region centre,
+energy change and whether it was accepted; not written by default).
+
+With `accept off` the insertion energies are Widom test-particle energies and
+the deletion energies their reverse, both in the unperturbed system. Bennett's
+acceptance ratio on the two sets gives the excess chemical potential for the
+Hamiltonian that GCMC uses.
 
 Example for a hydrated binding site during FEP:
 
