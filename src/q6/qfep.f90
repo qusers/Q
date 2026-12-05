@@ -838,7 +838,15 @@ subroutine append_csv_real(line, value)
 
   ! Match QGPU's fixed-point CSV precision. Six decimal places remain much
   ! more precise than qfep's final free-energy summaries while saving space.
-  write(field,'(f0.6)') value
+  ! f0.6 needs one character per integer digit, so an endpoint catastrophe
+  ! (e.g. a vdW clash of 1e30 kcal/mol at lambda 0/1) overflowed the field and
+  ! stopped qfep with "End of record" before any free energy was written.
+  ! Such values, and NaN/Infinity, are written in scientific notation instead.
+  if (abs(value) < 1.0d15) then
+    write(field,'(f0.6)') value
+  else
+    write(field,'(es24.16e3)') value
+  end if
   call append_csv_field(line, field)
 end subroutine append_csv_real
 
