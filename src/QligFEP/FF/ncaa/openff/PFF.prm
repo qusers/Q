@@ -1,0 +1,458 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* PFF parameter fragment (append section-wise to OPLSAAM.prm)
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'openff'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:28Z   (full record: PFF.provenance.json)
+*-----------------------------------------------------------------------------------------------
+[atom_types]
+! PFF vdW parameters (geometric A/B form of the OpenFF sigma/epsilon)
+PFFN       809.5317   809.5317   22.7727   572.4254  16.1027  14.0070  1 ! openff:n20
+PFFH         0.5717     0.5717    0.3669     0.4042   0.2595   1.0080  1 ! openff:n11
+PFFCA     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+PFFHA       77.1807    77.1807    4.6079    54.5750   3.2582   1.0080  1 ! openff:n3
+PFFCB     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+PFFHB2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+PFFHB3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+PFFCG     1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFCD1    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHD1      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCD2    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHD2      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCE1    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHE1      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCE2    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHE2      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCZ     1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFF       454.0181   454.0181   14.9756   321.0393  10.5893  18.9980  1 ! openff:n23
+PFFC      1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFO       737.0517   737.0517   26.4300   521.1742  18.6888  15.9990  1 ! openff:n17
+[bonds]
+! PFF bond parameters
+N238     PFFC        612.204    1.3977   ! openff:b10
+PFFC     PFFO       1635.444    1.2302   ! openff:b21
+PFFC     PFFCA       478.354    1.5123   ! openff:b3
+PFFCA    PFFCB       457.926    1.5260   ! openff:b1
+PFFCA    PFFN        566.173    1.4480   ! openff:b9
+PFFCA    PFFHA       680.766    1.0924   ! openff:b84
+PFFCB    PFFCG       590.300    1.5041   ! openff:b2
+PFFCB    PFFHB2      680.766    1.0924   ! openff:b84
+PFFCB    PFFHB3      680.766    1.0924   ! openff:b84
+PFFCG    PFFCD1      747.156    1.3893   ! openff:b5
+PFFCG    PFFCD2      747.156    1.3893   ! openff:b5
+PFFCD1   PFFCE1      747.156    1.3893   ! openff:b5
+PFFCD1   PFFHD1      799.445    1.0866   ! openff:b85
+PFFCE1   PFFCZ       747.156    1.3893   ! openff:b5
+PFFCE1   PFFHE1      799.445    1.0866   ! openff:b85
+PFFCZ    PFFF        710.210    1.3547   ! openff:b68
+PFFCZ    PFFCE2      747.156    1.3893   ! openff:b5
+PFFCE2   PFFCD2      747.156    1.3893   ! openff:b5
+PFFCE2   PFFHE2      799.445    1.0866   ! openff:b85
+PFFCD2   PFFHD2      799.445    1.0866   ! openff:b85
+PFFN     C235        612.204    1.3977   ! openff:b10
+PFFN     PFFH        985.982    1.0142   ! openff:b87
+N239     PFFC        612.204    1.3977   ! openff:b10
+[angles]
+! PFF angle parameters
+C224     N238     PFFC         97.224  119.1048   ! openff:a20
+N238     PFFC     PFFO         98.328  122.8898   ! openff:a10
+N238     PFFC     PFFCA        98.328  122.8898   ! openff:a10
+PFFC     N238     H241        128.623  117.1514   ! openff:a21
+PFFC     PFFCA    PFFCB        99.692  109.6506   ! openff:a1
+PFFC     PFFCA    PFFN         99.692  109.6506   ! openff:a1
+PFFC     PFFCA    PFFHA        99.692  109.6506   ! openff:a1
+PFFO     PFFC     PFFCA        98.328  122.8898   ! openff:a10
+PFFCA    PFFCB    PFFCG        99.692  109.6506   ! openff:a1
+PFFCA    PFFCB    PFFHB2       99.692  109.6506   ! openff:a1
+PFFCA    PFFCB    PFFHB3       99.692  109.6506   ! openff:a1
+PFFCA    PFFN     C235         97.224  119.1048   ! openff:a20
+PFFCA    PFFN     PFFH        128.623  117.1514   ! openff:a21
+PFFCB    PFFCA    PFFN         99.692  109.6506   ! openff:a1
+PFFCB    PFFCA    PFFHA        99.692  109.6506   ! openff:a1
+PFFCB    PFFCG    PFFCD1       98.328  122.8898   ! openff:a10
+PFFCB    PFFCG    PFFCD2       98.328  122.8898   ! openff:a10
+PFFCG    PFFCB    PFFHB2       99.692  109.6506   ! openff:a1
+PFFCG    PFFCB    PFFHB3       99.692  109.6506   ! openff:a1
+PFFCG    PFFCD1   PFFCE1       98.328  122.8898   ! openff:a10
+PFFCG    PFFCD1   PFFHD1       48.347  117.8260   ! openff:a11
+PFFCG    PFFCD2   PFFCE2       98.328  122.8898   ! openff:a10
+PFFCG    PFFCD2   PFFHD2       48.347  117.8260   ! openff:a11
+PFFCD1   PFFCG    PFFCD2       98.328  122.8898   ! openff:a10
+PFFCD1   PFFCE1   PFFCZ        98.328  122.8898   ! openff:a10
+PFFCD1   PFFCE1   PFFHE1       48.347  117.8260   ! openff:a11
+PFFCE1   PFFCD1   PFFHD1       48.347  117.8260   ! openff:a11
+PFFCE1   PFFCZ    PFFF         98.328  122.8898   ! openff:a10
+PFFCE1   PFFCZ    PFFCE2       98.328  122.8898   ! openff:a10
+PFFCZ    PFFCE1   PFFHE1       48.347  117.8260   ! openff:a11
+PFFCZ    PFFCE2   PFFCD2       98.328  122.8898   ! openff:a10
+PFFCZ    PFFCE2   PFFHE2       48.347  117.8260   ! openff:a11
+PFFF     PFFCZ    PFFCE2       98.328  122.8898   ! openff:a10
+PFFCE2   PFFCD2   PFFHD2       48.347  117.8260   ! openff:a11
+PFFCD2   PFFCE2   PFFHE2       48.347  117.8260   ! openff:a11
+PFFN     PFFCA    PFFHA        99.692  109.6506   ! openff:a1
+PFFN     C235     C224         98.328  122.8898   ! openff:a10
+PFFN     C235     O236         98.328  122.8898   ! openff:a10
+C235     PFFN     PFFH        128.623  117.1514   ! openff:a21
+PFFHB2   PFFCB    PFFHB3       39.432  108.0050   ! openff:a2
+C223     C235     PFFN         98.328  122.8898   ! openff:a10
+C223     N238     PFFC         97.224  119.1048   ! openff:a20
+C246     C235     PFFN         98.328  122.8898   ! openff:a10
+C246     N239     PFFC         97.224  119.1048   ! openff:a20
+C245     N239     PFFC        100.000  121.9000   ! host:OPLSAAM C245-N239-C235
+N239     PFFC     PFFCA        98.328  122.8898   ! openff:a10
+N239     PFFC     PFFO         98.328  122.8898   ! openff:a10
+C135     C235     PFFN        140.000  116.6000   ! host:OPLSAAM C135-C235-N238
+C242     N238     PFFC         97.224  119.1048   ! openff:a20
+C293     C235     PFFN         98.328  122.8898   ! openff:a10
+C292     C235     PFFN         98.328  122.8898   ! openff:a10
+C295     C235     PFFN         98.328  122.8898   ! openff:a10
+C283     N238     PFFC         97.224  119.1048   ! openff:a20
+C284     N238     PFFC         97.224  119.1048   ! openff:a20
+C285     N239     PFFC         97.224  119.1048   ! openff:a20
+[torsions]
+! PFF torsion parameters
+C224     N238     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C224     N238     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+C224     N238     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C224     N238     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+N238     PFFC     PFFCA    PFFCB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N238     PFFC     PFFCA    PFFCB       0.20621   2.0     0.000  1.0   ! openff:t23
+N238     PFFC     PFFCA    PFFN        0.20482   1.0   180.000  1.0   ! openff:t22
+N238     PFFC     PFFCA    PFFN       -0.10707   2.0   180.000  1.0   ! openff:t22
+N238     PFFC     PFFCA    PFFHA       0.25105   3.0     0.000  1.0   ! openff:t17
+PFFC     PFFCA    PFFCB    PFFCG       0.15740   3.0     0.000  1.0   ! openff:t1
+PFFC     PFFCA    PFFCB    PFFHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+PFFC     PFFCA    PFFCB    PFFHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+PFFC     PFFCA    PFFN     C235       -0.03720   2.0   180.000  1.0   ! openff:t66
+PFFC     PFFCA    PFFN     C235       -0.31361   1.0     0.000  1.0   ! openff:t66
+PFFC     PFFCA    PFFN     PFFH        0.24068   2.0     0.000  1.0   ! openff:t64
+PFFC     PFFCA    PFFN     PFFH        0.24214   3.0     0.000  1.0   ! openff:t64
+PFFO     PFFC     N238     H241        1.53304   2.0   180.000  1.0   ! openff:t78
+PFFO     PFFC     N238     H241        1.64772   1.0     0.000  1.0   ! openff:t78
+PFFO     PFFC     PFFCA    PFFCB      -0.09263   2.0     0.000  1.0   ! openff:t18
+PFFO     PFFC     PFFCA    PFFN       -0.09263   2.0     0.000  1.0   ! openff:t18
+PFFO     PFFC     PFFCA    PFFHA       0.71729   1.0     0.000  1.0   ! openff:t19
+PFFO     PFFC     PFFCA    PFFHA       0.61845   2.0     0.000  1.0   ! openff:t19
+PFFO     PFFC     PFFCA    PFFHA      -0.25665   3.0   180.000  1.0   ! openff:t19
+PFFCA    PFFC     N238     H241        1.68465   2.0   180.000  1.0   ! openff:t75
+PFFCA    PFFC     N238     H241        1.22880   1.0     0.000  1.0   ! openff:t75
+PFFCA    PFFCB    PFFCG    PFFCD1      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCA    PFFCB    PFFCG    PFFCD2      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCA    PFFN     C235     C224        1.68465   2.0   180.000  1.0   ! openff:t75
+PFFCA    PFFN     C235     C224        1.22880   1.0     0.000  1.0   ! openff:t75
+PFFCA    PFFN     C235     O236        1.11020   2.0   180.000  1.0   ! openff:t77
+PFFCA    PFFN     C235     O236        0.44675   1.0     0.000  1.0   ! openff:t77
+PFFCB    PFFCA    PFFN     C235       -0.19164   4.0   180.000  1.0   ! openff:t67
+PFFCB    PFFCA    PFFN     C235       -0.14088   3.0   180.000  1.0   ! openff:t67
+PFFCB    PFFCA    PFFN     C235        0.26252   2.0     0.000  1.0   ! openff:t67
+PFFCB    PFFCA    PFFN     C235       -0.40372   1.0     0.000  1.0   ! openff:t67
+PFFCB    PFFCA    PFFN     PFFH        0.24068   2.0     0.000  1.0   ! openff:t64
+PFFCB    PFFCA    PFFN     PFFH        0.24214   3.0     0.000  1.0   ! openff:t64
+PFFCB    PFFCG    PFFCD1   PFFCE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCB    PFFCG    PFFCD1   PFFHD1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCB    PFFCG    PFFCD2   PFFCE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCB    PFFCG    PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCB    PFFCA    PFFN        0.15740   3.0     0.000  1.0   ! openff:t1
+PFFCG    PFFCB    PFFCA    PFFHA       0.15740   3.0     0.000  1.0   ! openff:t1
+PFFCG    PFFCD1   PFFCE1   PFFCZ       2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCD1   PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCD2   PFFCE2   PFFCZ       2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCD2   PFFCE2   PFFHE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCG    PFFCB    PFFHB2      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD1   PFFCG    PFFCB    PFFHB3      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD1   PFFCG    PFFCD2   PFFCE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCG    PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCE1   PFFCZ    PFFF        2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCE1   PFFCZ    PFFCE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE1   PFFCD1   PFFCG    PFFCD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE1   PFFCZ    PFFCE2   PFFCD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE1   PFFCZ    PFFCE2   PFFHE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCZ    PFFCE1   PFFCD1   PFFHD1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCZ    PFFCE2   PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFF     PFFCZ    PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFF     PFFCZ    PFFCE2   PFFCD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFF     PFFCZ    PFFCE2   PFFHE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE2   PFFCZ    PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD2   PFFCG    PFFCB    PFFHB2      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD2   PFFCG    PFFCB    PFFHB3      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD2   PFFCG    PFFCD1   PFFHD1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFN     PFFCA    PFFCB    PFFHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+PFFN     PFFCA    PFFCB    PFFHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     PFFN     PFFCA    PFFHA       0.24068   2.0     0.000  1.0   ! openff:t64
+C235     PFFN     PFFCA    PFFHA       0.24214   3.0     0.000  1.0   ! openff:t64
+C224     C235     PFFN     PFFH        1.68465   2.0   180.000  1.0   ! openff:t75
+C224     C235     PFFN     PFFH        1.22880   1.0     0.000  1.0   ! openff:t75
+O236     C235     PFFN     PFFH        1.53304   2.0   180.000  1.0   ! openff:t78
+O236     C235     PFFN     PFFH        1.64772   1.0     0.000  1.0   ! openff:t78
+PFFHA    PFFCA    PFFCB    PFFHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+PFFHA    PFFCA    PFFCB    PFFHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+PFFHA    PFFCA    PFFN     PFFH        0.24068   2.0     0.000  1.0   ! openff:t64
+PFFHA    PFFCA    PFFN     PFFH        0.24214   3.0     0.000  1.0   ! openff:t64
+PFFHD1   PFFCD1   PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFHE2   PFFCE2   PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+C135     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C135-C224-C235-N238
+C135     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C135-C224-C235-N238
+C135     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C135-C224-C235-N238
+H140     C224     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C224-C235-N238
+N238     C224     C235     PFFN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N238-C224-C235-N238
+N238     C224     C235     PFFN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N238-C224-C235-N238
+N238     C224     C235     PFFN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N238-C224-C235-N238
+C235     C224     N238     PFFC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C235-C224-N238-C235
+C235     C224     N238     PFFC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C235-C224-N238-C235
+C235     C224     N238     PFFC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C235-C224-N238-C235
+C135     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C135-C224-N238-C235
+C135     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C135-C224-N238-C235
+C135     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C135-C224-N238-C235
+H140     C224     N238     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C224-N238-C235
+C136     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C136-C224-C235-N238
+C136     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C136-C224-C235-N238
+C136     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C136-C224-C235-N238
+C136     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C224-N238-C235
+C136     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C224-N238-C235
+C136     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C224-N238-C235
+C274     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C274-C224-C235-N238
+C274     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C274-C224-C235-N238
+C274     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C274-C224-C235-N238
+C274     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C274-C224-N238-C235
+C274     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C274-C224-N238-C235
+C274     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C274-C224-N238-C235
+C206     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C206-C224-C235-N238
+C206     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C206-C224-C235-N238
+C206     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C206-C224-C235-N238
+C206     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C206-C224-N238-C235
+C206     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C206-C224-N238-C235
+C206     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C206-C224-N238-C235
+C214     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C214-C224-C235-N238
+C214     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C214-C224-C235-N238
+C214     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C214-C224-C235-N238
+C214     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C214-C224-N238-C235
+C214     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C214-C224-N238-C235
+C214     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C214-C224-N238-C235
+C223     C235     PFFN     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C223     C235     PFFN     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C223     C235     PFFN     PFFH        1.68465   2.0   180.000  1.0   ! openff:t75
+C223     C235     PFFN     PFFH        1.22880   1.0     0.000  1.0   ! openff:t75
+H140     C223     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C223-C235-N238
+N238     C223     C235     PFFN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N238-C223-C235-N238
+N238     C223     C235     PFFN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N238-C223-C235-N238
+N238     C223     C235     PFFN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N238-C223-C235-N238
+C235     C223     N238     PFFC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C235-C223-N238-C235
+C235     C223     N238     PFFC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C235-C223-N238-C235
+C235     C223     N238     PFFC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C235-C223-N238-C235
+C223     N238     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C223     N238     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C223     N238     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C223     N238     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+H140     C223     N238     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C223-N238-C235
+C505     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C505-C224-C235-N238
+C505     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C505-C224-C235-N238
+C505     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C505-C224-C235-N238
+C505     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C505-C224-N238-C235
+C505     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C505-C224-N238-C235
+C505     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C505-C224-N238-C235
+C137     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C137-C224-C235-N238
+C137     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C137-C224-C235-N238
+C137     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C137-C224-C235-N238
+C137     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C137-C224-N238-C235
+C137     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C137-C224-N238-C235
+C137     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C137-C224-N238-C235
+C149     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C149-C224-C235-N238
+C149     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C149-C224-C235-N238
+C149     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C149-C224-C235-N238
+C149     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C149-C224-N238-C235
+C149     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C149-C224-N238-C235
+C149     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C149-C224-N238-C235
+C246     C235     PFFN     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C246     C235     PFFN     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C246     C235     PFFN     PFFH        1.68465   2.0   180.000  1.0   ! openff:t75
+C246     C235     PFFN     PFFH        1.22880   1.0     0.000  1.0   ! openff:t75
+C136     C246     C235     PFFN        2.51400   1.0     0.000  1.0   ! host:OPLSAAM C136-C246-C235-N238
+C136     C246     C235     PFFN        0.35900   2.0   180.000  1.0   ! host:OPLSAAM C136-C246-C235-N238
+C136     C246     C235     PFFN        1.12000   3.0     0.000  1.0   ! host:OPLSAAM C136-C246-C235-N238
+H140     C246     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C246-C235-N238
+N239     C246     C235     PFFN       -0.47000   1.0     0.000  1.0   ! host:OPLSAAM N239-C246-C235-N238
+N239     C246     C235     PFFN        1.37700   2.0   180.000  1.0   ! host:OPLSAAM N239-C246-C235-N238
+N239     C246     C235     PFFN       -1.33500   3.0     0.000  1.0   ! host:OPLSAAM N239-C246-C235-N238
+C235     C246     N239     PFFC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C235-C246-N239-C235
+C235     C246     N239     PFFC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C235-C246-N239-C235
+C235     C246     N239     PFFC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C235-C246-N239-C235
+C246     N239     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C246     N239     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C246     N239     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C246     N239     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+C136     C246     N239     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C246-N239-C235
+C136     C246     N239     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C246-N239-C235
+C136     C246     N239     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C246-N239-C235
+C245     N239     PFFC     PFFCA       1.15000   1.0     0.000  1.0   ! host:OPLSAAM C245-N239-C235-C224
+C245     N239     PFFC     PFFCA       3.04500   2.0   180.000  1.0   ! host:OPLSAAM C245-N239-C235-C224
+C245     N239     PFFC     PFFO        3.04500   2.0   180.000  1.0   ! host:OPLSAAM C245-N239-C235-O236
+C136     C245     N239     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C245-N239-C235
+C136     C245     N239     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C245-N239-C235
+C136     C245     N239     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C245-N239-C235
+H140     C246     N239     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C246-N239-C235
+H140     C245     N239     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C245-N239-C235
+N239     PFFC     PFFCA    PFFCB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N239     PFFC     PFFCA    PFFCB       0.20621   2.0     0.000  1.0   ! openff:t23
+N239     PFFC     PFFCA    PFFHA       0.25105   3.0     0.000  1.0   ! openff:t17
+N239     PFFC     PFFCA    PFFN        0.20482   1.0   180.000  1.0   ! openff:t22
+N239     PFFC     PFFCA    PFFN       -0.10707   2.0   180.000  1.0   ! openff:t22
+C157     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C157-C224-C235-N238
+C157     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C157-C224-C235-N238
+C157     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C157-C224-C235-N238
+C157     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C157-C224-N238-C235
+C157     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C157-C224-N238-C235
+C157     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C157-C224-N238-C235
+C158     C224     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C158-C224-C235-N238
+C158     C224     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C158-C224-C235-N238
+C158     C224     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C158-C224-C235-N238
+C158     C224     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C158-C224-N238-C235
+C158     C224     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C158-C224-N238-C235
+C158     C224     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C158-C224-N238-C235
+C135     C235     PFFN     PFFCA       1.15000   1.0     0.000  1.0   ! host:OPLSAAM C135-C235-N238-C224
+C135     C235     PFFN     PFFCA       3.04500   2.0   180.000  1.0   ! host:OPLSAAM C135-C235-N238-C224
+C135     C235     PFFN     PFFH        2.45000   2.0   180.000  1.0   ! host:OPLSAAM C135-C235-N238-H241
+H140     C135     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C135-C235-N238
+C242     N238     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C242     N238     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C242     N238     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C242     N238     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+H140     C242     N238     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C242-N238-C235
+C293     C235     PFFN     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C293     C235     PFFN     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C293     C235     PFFN     PFFH        1.68465   2.0   180.000  1.0   ! openff:t75
+C293     C235     PFFN     PFFH        1.22880   1.0     0.000  1.0   ! openff:t75
+C135     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C135-C293-C235-N238
+C135     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C135-C293-C235-N238
+C135     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C135-C293-C235-N238
+H140     C293     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C293-C235-N238
+N287     C293     C235     PFFN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N287-C293-C235-N238
+N287     C293     C235     PFFN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N287-C293-C235-N238
+N287     C293     C235     PFFN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N287-C293-C235-N238
+C136     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C136-C293-C235-N238
+C136     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C136-C293-C235-N238
+C136     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C136-C293-C235-N238
+C274     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C274-C293-C235-N238
+C274     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C274-C293-C235-N238
+C274     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C274-C293-C235-N238
+C206     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C206-C293-C235-N238
+C206     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C206-C293-C235-N238
+C206     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C206-C293-C235-N238
+C214     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C214-C293-C235-N238
+C214     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C214-C293-C235-N238
+C214     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C214-C293-C235-N238
+C292     C235     PFFN     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C292     C235     PFFN     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C292     C235     PFFN     PFFH        1.68465   2.0   180.000  1.0   ! openff:t75
+C292     C235     PFFN     PFFH        1.22880   1.0     0.000  1.0   ! openff:t75
+H140     C292     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C292-C235-N238
+N287     C292     C235     PFFN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N287-C292-C235-N238
+N287     C292     C235     PFFN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N287-C292-C235-N238
+N287     C292     C235     PFFN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N287-C292-C235-N238
+C505     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C505-C293-C235-N238
+C505     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C505-C293-C235-N238
+C505     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C505-C293-C235-N238
+C137     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C137-C293-C235-N238
+C137     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C137-C293-C235-N238
+C137     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C137-C293-C235-N238
+C149     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C149-C293-C235-N238
+C149     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C149-C293-C235-N238
+C149     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C149-C293-C235-N238
+C295     C235     PFFN     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C295     C235     PFFN     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C295     C235     PFFN     PFFH        1.68465   2.0   180.000  1.0   ! openff:t75
+C295     C235     PFFN     PFFH        1.22880   1.0     0.000  1.0   ! openff:t75
+C136     C295     C235     PFFN        2.51400   1.0     0.000  1.0   ! host:OPLSAAM C136-C295-C235-N238
+C136     C295     C235     PFFN        0.35900   2.0   180.000  1.0   ! host:OPLSAAM C136-C295-C235-N238
+C136     C295     C235     PFFN        1.12000   3.0     0.000  1.0   ! host:OPLSAAM C136-C295-C235-N238
+H140     C295     C235     PFFN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C295-C235-N238
+N309     C295     C235     PFFN       -0.47000   1.0     0.000  1.0   ! host:OPLSAAM N309-C295-C235-N238
+N309     C295     C235     PFFN        1.37700   2.0   180.000  1.0   ! host:OPLSAAM N309-C295-C235-N238
+N309     C295     C235     PFFN       -1.33500   3.0     0.000  1.0   ! host:OPLSAAM N309-C295-C235-N238
+C157     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C157-C293-C235-N238
+C157     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C157-C293-C235-N238
+C157     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C157-C293-C235-N238
+C158     C293     C235     PFFN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C158-C293-C235-N238
+C158     C293     C235     PFFN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C158-C293-C235-N238
+C158     C293     C235     PFFN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C158-C293-C235-N238
+C271     C283     N238     PFFC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C271-C283-N238-C235
+C271     C283     N238     PFFC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C271-C283-N238-C235
+C271     C283     N238     PFFC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C271-C283-N238-C235
+C283     N238     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C283     N238     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C283     N238     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C283     N238     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+C135     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C135-C283-N238-C235
+C135     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C135-C283-N238-C235
+C135     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C135-C283-N238-C235
+H140     C283     N238     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C283-N238-C235
+C136     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C283-N238-C235
+C136     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C283-N238-C235
+C136     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C283-N238-C235
+C274     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C274-C283-N238-C235
+C274     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C274-C283-N238-C235
+C274     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C274-C283-N238-C235
+C206     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C206-C283-N238-C235
+C206     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C206-C283-N238-C235
+C206     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C206-C283-N238-C235
+C214     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C214-C283-N238-C235
+C214     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C214-C283-N238-C235
+C214     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C214-C283-N238-C235
+C271     C284     N238     PFFC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C271-C284-N238-C235
+C271     C284     N238     PFFC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C271-C284-N238-C235
+C271     C284     N238     PFFC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C271-C284-N238-C235
+C284     N238     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C284     N238     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C284     N238     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C284     N238     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+H140     C284     N238     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C284-N238-C235
+C505     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C505-C283-N238-C235
+C505     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C505-C283-N238-C235
+C505     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C505-C283-N238-C235
+C137     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C137-C283-N238-C235
+C137     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C137-C283-N238-C235
+C137     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C137-C283-N238-C235
+C149     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C149-C283-N238-C235
+C149     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C149-C283-N238-C235
+C149     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C149-C283-N238-C235
+C271     C285     N239     PFFC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C271-C285-N239-C235
+C271     C285     N239     PFFC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C271-C285-N239-C235
+C271     C285     N239     PFFC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C271-C285-N239-C235
+C285     N239     PFFC     PFFCA       1.68465   2.0   180.000  1.0   ! openff:t75
+C285     N239     PFFC     PFFCA       1.22880   1.0     0.000  1.0   ! openff:t75
+C285     N239     PFFC     PFFO        1.11020   2.0   180.000  1.0   ! openff:t77
+C285     N239     PFFC     PFFO        0.44675   1.0     0.000  1.0   ! openff:t77
+C136     C285     N239     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C285-N239-C235
+C136     C285     N239     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C285-N239-C235
+C136     C285     N239     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C285-N239-C235
+H140     C285     N239     PFFC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C285-N239-C235
+C157     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C157-C283-N238-C235
+C157     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C157-C283-N238-C235
+C157     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C157-C283-N238-C235
+C158     C283     N238     PFFC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C158-C283-N238-C235
+C158     C283     N238     PFFC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C158-C283-N238-C235
+C158     C283     N238     PFFC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C158-C283-N238-C235
+[impropers]
+! PFF improper parameters
+N238     PFFC     PFFO     PFFCA        3.3806   180.000   ! openff:i1
+PFFCA    PFFN     C235     PFFH         0.2514   180.000   ! openff:i4
+PFFCB    PFFCG    PFFCD1   PFFCD2       3.3806   180.000   ! openff:i1
+PFFCG    PFFCD1   PFFCE1   PFFHD1       3.3806   180.000   ! openff:i1
+PFFCG    PFFCD2   PFFCE2   PFFHD2       3.3806   180.000   ! openff:i1
+PFFCD1   PFFCE1   PFFCZ    PFFHE1       3.3806   180.000   ! openff:i1
+PFFCE1   PFFCZ    PFFF     PFFCE2       3.3806   180.000   ! openff:i1
+PFFCZ    PFFCE2   PFFCD2   PFFHE2       3.3806   180.000   ! openff:i1
+O236     C235     C224     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C224-N238
+H241     N238     PFFC     C224         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C224
+O236     C235     C223     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C223-N238
+H241     N238     PFFC     C223         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C223
+O236     C235     C246     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C246-N238
+C245     N239     PFFC     C246         2.5000   180.000   ! host:OPLSAAM C245-N239-C235-C246
+N239     PFFC     PFFO     PFFCA        3.3806   180.000   ! openff:i1
+O236     C235     C135     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C135-N238
+H241     N238     PFFC     C242         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C242
+O236     C235     C293     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C293-N238
+O236     C235     C292     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C292-N238
+O236     C235     C295     PFFN        10.5000   180.000   ! host:OPLSAAM O236-C235-C295-N238
+H241     N238     PFFC     C283         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C283
+H241     N238     PFFC     C284         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C284
+C245     N239     PFFC     C285         2.5000   180.000   ! host:OPLSAAM C245-N239-C235-C285

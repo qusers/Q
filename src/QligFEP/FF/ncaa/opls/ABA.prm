@@ -1,0 +1,75 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* ABA parameter fragment (append section-wise to OPLSAAM.prm)
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:20Z   (full record: ABA.provenance.json)
+*-----------------------------------------------------------------------------------------------
+[atom_types]
+! ABA vdW parameters (geometric A/B form of the OpenFF sigma/epsilon)
+ABACB     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+ABAHB2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAHB3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABACG     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+ABAHG1      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAHG2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAHG3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+[bonds]
+! ABA bond parameters
+ABACG    ABACB       457.926    1.5260   ! openff:b1
+ABACG    ABAHG1      680.766    1.0924   ! openff:b84
+ABACG    ABAHG2      680.766    1.0924   ! openff:b84
+ABACG    ABAHG3      680.766    1.0924   ! openff:b84
+ABACB    C224        457.926    1.5260   ! openff:b1
+ABACB    ABAHB2      680.766    1.0924   ! openff:b84
+ABACB    ABAHB3      680.766    1.0924   ! openff:b84
+[angles]
+! ABA angle parameters
+ABACG    ABACB    C224         99.692  109.6506   ! openff:a1
+ABACG    ABACB    ABAHB2       99.692  109.6506   ! openff:a1
+ABACG    ABACB    ABAHB3       99.692  109.6506   ! openff:a1
+ABACB    ABACG    ABAHG1       99.692  109.6506   ! openff:a1
+ABACB    ABACG    ABAHG2       99.692  109.6506   ! openff:a1
+ABACB    ABACG    ABAHG3       99.692  109.6506   ! openff:a1
+ABACB    C224     N238         99.692  109.6506   ! openff:a1
+ABACB    C224     C235         99.692  109.6506   ! openff:a1
+ABACB    C224     H140         99.692  109.6506   ! openff:a1
+C224     ABACB    ABAHB2       99.692  109.6506   ! openff:a1
+C224     ABACB    ABAHB3       99.692  109.6506   ! openff:a1
+ABAHG1   ABACG    ABAHG2       39.432  108.0050   ! openff:a2
+ABAHG1   ABACG    ABAHG3       39.432  108.0050   ! openff:a2
+ABAHG2   ABACG    ABAHG3       39.432  108.0050   ! openff:a2
+ABAHB2   ABACB    ABAHB3       39.432  108.0050   ! openff:a2
+[torsions]
+! ABA torsion parameters
+ABACG    ABACB    C224     N238        0.15740   3.0     0.000  1.0   ! openff:t1
+ABACG    ABACB    C224     C235        0.15740   3.0     0.000  1.0   ! openff:t1
+ABACG    ABACB    C224     H140        0.13264   3.0     0.000  1.0   ! openff:t4
+ABACB    C224     N238     C235       -0.19164   4.0   180.000  1.0   ! openff:t67
+ABACB    C224     N238     C235       -0.14088   3.0   180.000  1.0   ! openff:t67
+ABACB    C224     N238     C235        0.26252   2.0     0.000  1.0   ! openff:t67
+ABACB    C224     N238     C235       -0.40372   1.0     0.000  1.0   ! openff:t67
+ABACB    C224     N238     H241        0.24068   2.0     0.000  1.0   ! openff:t64
+ABACB    C224     N238     H241        0.24214   3.0     0.000  1.0   ! openff:t64
+ABACB    C224     C235     O236       -0.09263   2.0     0.000  1.0   ! openff:t18
+ABACB    C224     C235     N238       -0.33756   4.0     0.000  1.0   ! openff:t23
+ABACB    C224     C235     N238        0.20621   2.0     0.000  1.0   ! openff:t23
+C224     ABACB    ABACG    ABAHG1      0.13264   3.0     0.000  1.0   ! openff:t4
+C224     ABACB    ABACG    ABAHG2      0.13264   3.0     0.000  1.0   ! openff:t4
+C224     ABACB    ABACG    ABAHG3      0.13264   3.0     0.000  1.0   ! openff:t4
+N238     C224     ABACB    ABAHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+N238     C224     ABACB    ABAHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     ABACB    ABAHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     ABACB    ABAHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+ABAHG1   ABACG    ABACB    ABAHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG1   ABACG    ABACB    ABAHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG2   ABACG    ABACB    ABAHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG2   ABACG    ABACB    ABAHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG3   ABACG    ABACB    ABAHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG3   ABACG    ABACB    ABAHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHB2   ABACB    C224     H140        0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHB3   ABACB    C224     H140        0.23921   3.0     0.000  1.0   ! openff:t3
+N239     C235     C224     ABACB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N239     C235     C224     ABACB       0.20621   2.0     0.000  1.0   ! openff:t23
+[impropers]
+! ABA improper parameters

@@ -1,0 +1,58 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* NLE library entry
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:15Z   (full record: NLE.provenance.json)
+*-----------------------------------------------------------------------------------------------
+{NLE} !            charge  0.0   ! L-norleucine
+    [atoms]
+        1     N     N238      -0.5000
+        2     H     H241       0.3000
+        3     CA    C224       0.1400
+        4     HA    H140       0.0600
+        5     CB    NLECB     -0.1041
+        6     HB2   NLEHB2     0.0553
+        7     HB3   NLEHB3     0.0553
+        8     CG    NLECG     -0.0797
+        9     HG2   NLEHG2     0.0418
+        10    HG3   NLEHG3     0.0418
+        11    CD    NLECD     -0.0797
+        12    HD2   NLEHD2     0.0371
+        13    HD3   NLEHD3     0.0371
+        14    CE    NLECE     -0.0958
+        15    HE1   NLEHE1     0.0303
+        16    HE2   NLEHE2     0.0303
+        17    HE3   NLEHE3     0.0303
+        18    C     C235       0.5000
+        19    O     O236      -0.5000
+    [bonds]
+        CE    CD   
+        CD    CG   
+        CG    CB   
+        CB    CA   
+        CA    N    
+        CA    C    
+        C     O    
+        CE    HE1  
+        CE    HE2  
+        CE    HE3  
+        CD    HD2  
+        CD    HD3  
+        CG    HG2  
+        CG    HG3  
+        CB    HB2  
+        CB    HB3  
+        CA    HA   
+        N     H    
+    [connections]
+        head  N
+        tail  C
+    [impropers]
+        O     C     CA    +N    
+        H     N     -C    CA    
+    [charge_groups]
+        N     H     CA    HA    
+        CB    HB2   HB3   CG    HG2   HG3   CD    HD2   HD3   CE    HE1   HE2   HE3   
+        C     O     
+*-----------------------------------------------------------------------------------------------

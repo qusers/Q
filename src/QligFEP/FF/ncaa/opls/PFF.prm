@@ -1,0 +1,129 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* PFF parameter fragment (append section-wise to OPLSAAM.prm)
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:25Z   (full record: PFF.provenance.json)
+*-----------------------------------------------------------------------------------------------
+[atom_types]
+! PFF vdW parameters (geometric A/B form of the OpenFF sigma/epsilon)
+PFFCB     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+PFFHB2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+PFFHB3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+PFFCG     1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFCD1    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHD1      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCD2    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHD2      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCE1    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHE1      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCE2    1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFHE2      84.6897    84.6897    4.6269    59.8847   3.2717   1.0080  1 ! openff:n7
+PFFCZ     1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+PFFF       454.0181   454.0181   14.9756   321.0393  10.5893  18.9980  1 ! openff:n23
+[bonds]
+! PFF bond parameters
+C224     PFFCB       457.926    1.5260   ! openff:b1
+PFFCB    PFFCG       590.300    1.5041   ! openff:b2
+PFFCB    PFFHB2      680.766    1.0924   ! openff:b84
+PFFCB    PFFHB3      680.766    1.0924   ! openff:b84
+PFFCG    PFFCD1      747.156    1.3893   ! openff:b5
+PFFCG    PFFCD2      747.156    1.3893   ! openff:b5
+PFFCD1   PFFCE1      747.156    1.3893   ! openff:b5
+PFFCD1   PFFHD1      799.445    1.0866   ! openff:b85
+PFFCE1   PFFCZ       747.156    1.3893   ! openff:b5
+PFFCE1   PFFHE1      799.445    1.0866   ! openff:b85
+PFFCZ    PFFF        710.210    1.3547   ! openff:b68
+PFFCZ    PFFCE2      747.156    1.3893   ! openff:b5
+PFFCE2   PFFCD2      747.156    1.3893   ! openff:b5
+PFFCE2   PFFHE2      799.445    1.0866   ! openff:b85
+PFFCD2   PFFHD2      799.445    1.0866   ! openff:b85
+[angles]
+! PFF angle parameters
+C235     C224     PFFCB        99.692  109.6506   ! openff:a1
+C224     PFFCB    PFFCG        99.692  109.6506   ! openff:a1
+C224     PFFCB    PFFHB2       99.692  109.6506   ! openff:a1
+C224     PFFCB    PFFHB3       99.692  109.6506   ! openff:a1
+PFFCB    C224     N238         99.692  109.6506   ! openff:a1
+PFFCB    C224     H140         99.692  109.6506   ! openff:a1
+PFFCB    PFFCG    PFFCD1       98.328  122.8898   ! openff:a10
+PFFCB    PFFCG    PFFCD2       98.328  122.8898   ! openff:a10
+PFFCG    PFFCB    PFFHB2       99.692  109.6506   ! openff:a1
+PFFCG    PFFCB    PFFHB3       99.692  109.6506   ! openff:a1
+PFFCG    PFFCD1   PFFCE1       98.328  122.8898   ! openff:a10
+PFFCG    PFFCD1   PFFHD1       48.347  117.8260   ! openff:a11
+PFFCG    PFFCD2   PFFCE2       98.328  122.8898   ! openff:a10
+PFFCG    PFFCD2   PFFHD2       48.347  117.8260   ! openff:a11
+PFFCD1   PFFCG    PFFCD2       98.328  122.8898   ! openff:a10
+PFFCD1   PFFCE1   PFFCZ        98.328  122.8898   ! openff:a10
+PFFCD1   PFFCE1   PFFHE1       48.347  117.8260   ! openff:a11
+PFFCE1   PFFCD1   PFFHD1       48.347  117.8260   ! openff:a11
+PFFCE1   PFFCZ    PFFF         98.328  122.8898   ! openff:a10
+PFFCE1   PFFCZ    PFFCE2       98.328  122.8898   ! openff:a10
+PFFCZ    PFFCE1   PFFHE1       48.347  117.8260   ! openff:a11
+PFFCZ    PFFCE2   PFFCD2       98.328  122.8898   ! openff:a10
+PFFCZ    PFFCE2   PFFHE2       48.347  117.8260   ! openff:a11
+PFFF     PFFCZ    PFFCE2       98.328  122.8898   ! openff:a10
+PFFCE2   PFFCD2   PFFHD2       48.347  117.8260   ! openff:a11
+PFFCD2   PFFCE2   PFFHE2       48.347  117.8260   ! openff:a11
+PFFHB2   PFFCB    PFFHB3       39.432  108.0050   ! openff:a2
+[torsions]
+! PFF torsion parameters
+N238     C235     C224     PFFCB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N238     C235     C224     PFFCB       0.20621   2.0     0.000  1.0   ! openff:t23
+C235     C224     PFFCB    PFFCG       0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     PFFCB    PFFHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     PFFCB    PFFHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+O236     C235     C224     PFFCB      -0.09263   2.0     0.000  1.0   ! openff:t18
+C224     PFFCB    PFFCG    PFFCD1      0.26708   3.0     0.000  1.0   ! openff:t17a
+C224     PFFCB    PFFCG    PFFCD2      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCB    C224     N238     C235       -0.19164   4.0   180.000  1.0   ! openff:t67
+PFFCB    C224     N238     C235       -0.14088   3.0   180.000  1.0   ! openff:t67
+PFFCB    C224     N238     C235        0.26252   2.0     0.000  1.0   ! openff:t67
+PFFCB    C224     N238     C235       -0.40372   1.0     0.000  1.0   ! openff:t67
+PFFCB    C224     N238     H241        0.24068   2.0     0.000  1.0   ! openff:t64
+PFFCB    C224     N238     H241        0.24214   3.0     0.000  1.0   ! openff:t64
+PFFCB    PFFCG    PFFCD1   PFFCE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCB    PFFCG    PFFCD1   PFFHD1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCB    PFFCG    PFFCD2   PFFCE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCB    PFFCG    PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCB    C224     N238        0.15740   3.0     0.000  1.0   ! openff:t1
+PFFCG    PFFCB    C224     H140        0.15740   3.0     0.000  1.0   ! openff:t1
+PFFCG    PFFCD1   PFFCE1   PFFCZ       2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCD1   PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCD2   PFFCE2   PFFCZ       2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCG    PFFCD2   PFFCE2   PFFHE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCG    PFFCB    PFFHB2      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD1   PFFCG    PFFCB    PFFHB3      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD1   PFFCG    PFFCD2   PFFCE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCG    PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCE1   PFFCZ    PFFF        2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD1   PFFCE1   PFFCZ    PFFCE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE1   PFFCD1   PFFCG    PFFCD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE1   PFFCZ    PFFCE2   PFFCD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE1   PFFCZ    PFFCE2   PFFHE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCZ    PFFCE1   PFFCD1   PFFHD1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCZ    PFFCE2   PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFF     PFFCZ    PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFF     PFFCZ    PFFCE2   PFFCD2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFF     PFFCZ    PFFCE2   PFFHE2      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCE2   PFFCZ    PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFCD2   PFFCG    PFFCB    PFFHB2      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD2   PFFCG    PFFCB    PFFHB3      0.26708   3.0     0.000  1.0   ! openff:t17a
+PFFCD2   PFFCG    PFFCD1   PFFHD1      2.78500   2.0   180.000  1.0   ! openff:t44
+N238     C224     PFFCB    PFFHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+N238     C224     PFFCB    PFFHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+H140     C224     PFFCB    PFFHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+H140     C224     PFFCB    PFFHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+PFFHD1   PFFCD1   PFFCE1   PFFHE1      2.78500   2.0   180.000  1.0   ! openff:t44
+PFFHE2   PFFCE2   PFFCD2   PFFHD2      2.78500   2.0   180.000  1.0   ! openff:t44
+N239     C235     C224     PFFCB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N239     C235     C224     PFFCB       0.20621   2.0     0.000  1.0   ! openff:t23
+[impropers]
+! PFF improper parameters
+PFFCB    PFFCG    PFFCD1   PFFCD2       3.3806   180.000   ! openff:i1
+PFFCG    PFFCD1   PFFCE1   PFFHD1       3.3806   180.000   ! openff:i1
+PFFCG    PFFCD2   PFFCE2   PFFHD2       3.3806   180.000   ! openff:i1
+PFFCD1   PFFCE1   PFFCZ    PFFHE1       3.3806   180.000   ! openff:i1
+PFFCE1   PFFCZ    PFFF     PFFCE2       3.3806   180.000   ! openff:i1
+PFFCZ    PFFCE2   PFFCD2   PFFHE2       3.3806   180.000   ! openff:i1

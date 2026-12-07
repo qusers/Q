@@ -1,0 +1,54 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* DAL parameter fragment (append section-wise to OPLSAAM.prm)
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'opls'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:31Z   (full record: DAL.provenance.json)
+*-----------------------------------------------------------------------------------------------
+[atom_types]
+! DAL vdW parameters (geometric A/B form of the OpenFF sigma/epsilon)
+DALCB     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+DALHB1      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+DALHB2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+DALHB3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+[bonds]
+! DAL bond parameters
+C224     DALCB       457.926    1.5260   ! openff:b1
+DALCB    DALHB1      680.766    1.0924   ! openff:b84
+DALCB    DALHB2      680.766    1.0924   ! openff:b84
+DALCB    DALHB3      680.766    1.0924   ! openff:b84
+[angles]
+! DAL angle parameters
+C235     C224     DALCB        99.692  109.6506   ! openff:a1
+C224     DALCB    DALHB1       99.692  109.6506   ! openff:a1
+C224     DALCB    DALHB2       99.692  109.6506   ! openff:a1
+C224     DALCB    DALHB3       99.692  109.6506   ! openff:a1
+DALCB    C224     N238         99.692  109.6506   ! openff:a1
+DALCB    C224     H140         99.692  109.6506   ! openff:a1
+DALHB1   DALCB    DALHB2       39.432  108.0050   ! openff:a2
+DALHB1   DALCB    DALHB3       39.432  108.0050   ! openff:a2
+DALHB2   DALCB    DALHB3       39.432  108.0050   ! openff:a2
+[torsions]
+! DAL torsion parameters
+N238     C235     C224     DALCB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N238     C235     C224     DALCB       0.20621   2.0     0.000  1.0   ! openff:t23
+C235     C224     DALCB    DALHB1      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     DALCB    DALHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+C235     C224     DALCB    DALHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+O236     C235     C224     DALCB      -0.09263   2.0     0.000  1.0   ! openff:t18
+DALCB    C224     N238     C235       -0.19164   4.0   180.000  1.0   ! openff:t67
+DALCB    C224     N238     C235       -0.14088   3.0   180.000  1.0   ! openff:t67
+DALCB    C224     N238     C235        0.26252   2.0     0.000  1.0   ! openff:t67
+DALCB    C224     N238     C235       -0.40372   1.0     0.000  1.0   ! openff:t67
+DALCB    C224     N238     H241        0.24068   2.0     0.000  1.0   ! openff:t64
+DALCB    C224     N238     H241        0.24214   3.0     0.000  1.0   ! openff:t64
+N238     C224     DALCB    DALHB1      0.15740   3.0     0.000  1.0   ! openff:t1
+N238     C224     DALCB    DALHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+N238     C224     DALCB    DALHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+H140     C224     DALCB    DALHB1      0.23921   3.0     0.000  1.0   ! openff:t3
+H140     C224     DALCB    DALHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+H140     C224     DALCB    DALHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+N239     C235     C224     DALCB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N239     C235     C224     DALCB       0.20621   2.0     0.000  1.0   ! openff:t23
+[impropers]
+! DAL improper parameters

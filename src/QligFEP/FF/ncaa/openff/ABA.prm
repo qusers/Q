@@ -1,0 +1,404 @@
+*---- QresFEP-X ncAA endpoint ------------------------------------------------------------------
+* ABA parameter fragment (append section-wise to OPLSAAM.prm)
+* generator : QligFEP.ncaa_params (QligFEP 2.1.0, git 4f77c72707c0)
+* force fld : openff-2.3.0.offxml on host OPLSAAM; backbone mode 'openff'
+* charges   : NAGL graph model openff-gnn-am1bcc-1.0.0.pt (AM1-BCC surrogate; conformer-independent)
+* date      : 2026-12-04T15:59:23Z   (full record: ABA.provenance.json)
+*-----------------------------------------------------------------------------------------------
+[atom_types]
+! ABA vdW parameters (geometric A/B form of the OpenFF sigma/epsilon)
+ABAN       809.5317   809.5317   22.7727   572.4254  16.1027  14.0070  1 ! openff:n20
+ABAH         0.5717     0.5717    0.3669     0.4042   0.2595   1.0080  1 ! openff:n11
+ABACA     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+ABAHA       77.1807    77.1807    4.6079    54.5750   3.2582   1.0080  1 ! openff:n3
+ABACB     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+ABAHB2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAHB3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABACG     1050.2377  1050.2377   27.0065   742.6302  19.0965  12.0110  1 ! openff:n16
+ABAHG1      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAHG2      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAHG3      82.6373    82.6373    4.3713    58.4334   3.0909   1.0080  1 ! openff:n2
+ABAC      1159.7096  1159.7096   27.3045   820.0385  19.3072  12.0110  1 ! openff:n14
+ABAO       737.0517   737.0517   26.4300   521.1742  18.6888  15.9990  1 ! openff:n17
+[bonds]
+! ABA bond parameters
+ABACG    ABACB       457.926    1.5260   ! openff:b1
+ABACG    ABAHG1      680.766    1.0924   ! openff:b84
+ABACG    ABAHG2      680.766    1.0924   ! openff:b84
+ABACG    ABAHG3      680.766    1.0924   ! openff:b84
+ABACB    ABACA       457.926    1.5260   ! openff:b1
+ABACB    ABAHB2      680.766    1.0924   ! openff:b84
+ABACB    ABAHB3      680.766    1.0924   ! openff:b84
+ABACA    ABAN        566.173    1.4480   ! openff:b9
+ABACA    ABAC        478.354    1.5123   ! openff:b3
+ABACA    ABAHA       680.766    1.0924   ! openff:b84
+ABAN     C235        612.204    1.3977   ! openff:b10
+ABAN     ABAH        985.982    1.0142   ! openff:b87
+ABAC     ABAO       1635.444    1.2302   ! openff:b21
+ABAC     N238        612.204    1.3977   ! openff:b10
+N239     ABAC        612.204    1.3977   ! openff:b10
+[angles]
+! ABA angle parameters
+ABACG    ABACB    ABACA        99.692  109.6506   ! openff:a1
+ABACG    ABACB    ABAHB2       99.692  109.6506   ! openff:a1
+ABACG    ABACB    ABAHB3       99.692  109.6506   ! openff:a1
+ABACB    ABACG    ABAHG1       99.692  109.6506   ! openff:a1
+ABACB    ABACG    ABAHG2       99.692  109.6506   ! openff:a1
+ABACB    ABACG    ABAHG3       99.692  109.6506   ! openff:a1
+ABACB    ABACA    ABAN         99.692  109.6506   ! openff:a1
+ABACB    ABACA    ABAC         99.692  109.6506   ! openff:a1
+ABACB    ABACA    ABAHA        99.692  109.6506   ! openff:a1
+ABACA    ABACB    ABAHB2       99.692  109.6506   ! openff:a1
+ABACA    ABACB    ABAHB3       99.692  109.6506   ! openff:a1
+ABACA    ABAN     C235         97.224  119.1048   ! openff:a20
+ABACA    ABAN     ABAH        128.623  117.1514   ! openff:a21
+ABACA    ABAC     ABAO         98.328  122.8898   ! openff:a10
+ABACA    ABAC     N238         98.328  122.8898   ! openff:a10
+ABAN     ABACA    ABAC         99.692  109.6506   ! openff:a1
+ABAN     ABACA    ABAHA        99.692  109.6506   ! openff:a1
+ABAN     C235     C224         98.328  122.8898   ! openff:a10
+ABAN     C235     O236         98.328  122.8898   ! openff:a10
+C235     ABAN     ABAH        128.623  117.1514   ! openff:a21
+ABAC     ABACA    ABAHA        99.692  109.6506   ! openff:a1
+ABAC     N238     C224         97.224  119.1048   ! openff:a20
+ABAC     N238     H241        128.623  117.1514   ! openff:a21
+ABAO     ABAC     N238         98.328  122.8898   ! openff:a10
+ABAHG1   ABACG    ABAHG2       39.432  108.0050   ! openff:a2
+ABAHG1   ABACG    ABAHG3       39.432  108.0050   ! openff:a2
+ABAHG2   ABACG    ABAHG3       39.432  108.0050   ! openff:a2
+ABAHB2   ABACB    ABAHB3       39.432  108.0050   ! openff:a2
+C223     C235     ABAN         98.328  122.8898   ! openff:a10
+C223     N238     ABAC         97.224  119.1048   ! openff:a20
+C246     C235     ABAN         98.328  122.8898   ! openff:a10
+C246     N239     ABAC         97.224  119.1048   ! openff:a20
+C245     N239     ABAC        100.000  121.9000   ! host:OPLSAAM C245-N239-C235
+N239     ABAC     ABACA        98.328  122.8898   ! openff:a10
+N239     ABAC     ABAO         98.328  122.8898   ! openff:a10
+C135     C235     ABAN        140.000  116.6000   ! host:OPLSAAM C135-C235-N238
+C242     N238     ABAC         97.224  119.1048   ! openff:a20
+C293     C235     ABAN         98.328  122.8898   ! openff:a10
+C292     C235     ABAN         98.328  122.8898   ! openff:a10
+C295     C235     ABAN         98.328  122.8898   ! openff:a10
+C283     N238     ABAC         97.224  119.1048   ! openff:a20
+C284     N238     ABAC         97.224  119.1048   ! openff:a20
+C285     N239     ABAC         97.224  119.1048   ! openff:a20
+[torsions]
+! ABA torsion parameters
+ABACG    ABACB    ABACA    ABAN        0.15740   3.0     0.000  1.0   ! openff:t1
+ABACG    ABACB    ABACA    ABAC        0.15740   3.0     0.000  1.0   ! openff:t1
+ABACG    ABACB    ABACA    ABAHA       0.13264   3.0     0.000  1.0   ! openff:t4
+ABACB    ABACA    ABAN     C235       -0.19164   4.0   180.000  1.0   ! openff:t67
+ABACB    ABACA    ABAN     C235       -0.14088   3.0   180.000  1.0   ! openff:t67
+ABACB    ABACA    ABAN     C235        0.26252   2.0     0.000  1.0   ! openff:t67
+ABACB    ABACA    ABAN     C235       -0.40372   1.0     0.000  1.0   ! openff:t67
+ABACB    ABACA    ABAN     ABAH        0.24068   2.0     0.000  1.0   ! openff:t64
+ABACB    ABACA    ABAN     ABAH        0.24214   3.0     0.000  1.0   ! openff:t64
+ABACB    ABACA    ABAC     ABAO       -0.09263   2.0     0.000  1.0   ! openff:t18
+ABACB    ABACA    ABAC     N238       -0.33756   4.0     0.000  1.0   ! openff:t23
+ABACB    ABACA    ABAC     N238        0.20621   2.0     0.000  1.0   ! openff:t23
+ABACA    ABACB    ABACG    ABAHG1      0.13264   3.0     0.000  1.0   ! openff:t4
+ABACA    ABACB    ABACG    ABAHG2      0.13264   3.0     0.000  1.0   ! openff:t4
+ABACA    ABACB    ABACG    ABAHG3      0.13264   3.0     0.000  1.0   ! openff:t4
+ABACA    ABAN     C235     C224        1.68465   2.0   180.000  1.0   ! openff:t75
+ABACA    ABAN     C235     C224        1.22880   1.0     0.000  1.0   ! openff:t75
+ABACA    ABAN     C235     O236        1.11020   2.0   180.000  1.0   ! openff:t77
+ABACA    ABAN     C235     O236        0.44675   1.0     0.000  1.0   ! openff:t77
+ABACA    ABAC     N238     C224        1.68465   2.0   180.000  1.0   ! openff:t75
+ABACA    ABAC     N238     C224        1.22880   1.0     0.000  1.0   ! openff:t75
+ABACA    ABAC     N238     H241        1.68465   2.0   180.000  1.0   ! openff:t75
+ABACA    ABAC     N238     H241        1.22880   1.0     0.000  1.0   ! openff:t75
+ABAN     ABACA    ABACB    ABAHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+ABAN     ABACA    ABACB    ABAHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+ABAN     ABACA    ABAC     ABAO       -0.09263   2.0     0.000  1.0   ! openff:t18
+ABAN     ABACA    ABAC     N238        0.20482   1.0   180.000  1.0   ! openff:t22
+ABAN     ABACA    ABAC     N238       -0.10707   2.0   180.000  1.0   ! openff:t22
+C235     ABAN     ABACA    ABAC       -0.03720   2.0   180.000  1.0   ! openff:t66
+C235     ABAN     ABACA    ABAC       -0.31361   1.0     0.000  1.0   ! openff:t66
+C235     ABAN     ABACA    ABAHA       0.24068   2.0     0.000  1.0   ! openff:t64
+C235     ABAN     ABACA    ABAHA       0.24214   3.0     0.000  1.0   ! openff:t64
+C224     C235     ABAN     ABAH        1.68465   2.0   180.000  1.0   ! openff:t75
+C224     C235     ABAN     ABAH        1.22880   1.0     0.000  1.0   ! openff:t75
+O236     C235     ABAN     ABAH        1.53304   2.0   180.000  1.0   ! openff:t78
+O236     C235     ABAN     ABAH        1.64772   1.0     0.000  1.0   ! openff:t78
+ABAC     ABACA    ABACB    ABAHB2      0.15740   3.0     0.000  1.0   ! openff:t1
+ABAC     ABACA    ABACB    ABAHB3      0.15740   3.0     0.000  1.0   ! openff:t1
+ABAC     ABACA    ABAN     ABAH        0.24068   2.0     0.000  1.0   ! openff:t64
+ABAC     ABACA    ABAN     ABAH        0.24214   3.0     0.000  1.0   ! openff:t64
+ABAO     ABAC     ABACA    ABAHA       0.71729   1.0     0.000  1.0   ! openff:t19
+ABAO     ABAC     ABACA    ABAHA       0.61845   2.0     0.000  1.0   ! openff:t19
+ABAO     ABAC     ABACA    ABAHA      -0.25665   3.0   180.000  1.0   ! openff:t19
+ABAO     ABAC     N238     C224        1.11020   2.0   180.000  1.0   ! openff:t77
+ABAO     ABAC     N238     C224        0.44675   1.0     0.000  1.0   ! openff:t77
+ABAO     ABAC     N238     H241        1.53304   2.0   180.000  1.0   ! openff:t78
+ABAO     ABAC     N238     H241        1.64772   1.0     0.000  1.0   ! openff:t78
+N238     ABAC     ABACA    ABAHA       0.25105   3.0     0.000  1.0   ! openff:t17
+ABAHG1   ABACG    ABACB    ABAHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG1   ABACG    ABACB    ABAHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG2   ABACG    ABACB    ABAHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG2   ABACG    ABACB    ABAHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG3   ABACG    ABACB    ABAHB2      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHG3   ABACG    ABACB    ABAHB3      0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHB2   ABACB    ABACA    ABAHA       0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHB3   ABACB    ABACA    ABAHA       0.23921   3.0     0.000  1.0   ! openff:t3
+ABAHA    ABACA    ABAN     ABAH        0.24068   2.0     0.000  1.0   ! openff:t64
+ABAHA    ABACA    ABAN     ABAH        0.24214   3.0     0.000  1.0   ! openff:t64
+C135     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C135-C224-C235-N238
+C135     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C135-C224-C235-N238
+C135     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C135-C224-C235-N238
+H140     C224     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C224-C235-N238
+N238     C224     C235     ABAN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N238-C224-C235-N238
+N238     C224     C235     ABAN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N238-C224-C235-N238
+N238     C224     C235     ABAN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N238-C224-C235-N238
+C235     C224     N238     ABAC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C235-C224-N238-C235
+C235     C224     N238     ABAC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C235-C224-N238-C235
+C235     C224     N238     ABAC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C235-C224-N238-C235
+C135     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C135-C224-N238-C235
+C135     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C135-C224-N238-C235
+C135     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C135-C224-N238-C235
+H140     C224     N238     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C224-N238-C235
+C136     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C136-C224-C235-N238
+C136     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C136-C224-C235-N238
+C136     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C136-C224-C235-N238
+C136     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C224-N238-C235
+C136     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C224-N238-C235
+C136     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C224-N238-C235
+C274     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C274-C224-C235-N238
+C274     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C274-C224-C235-N238
+C274     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C274-C224-C235-N238
+C274     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C274-C224-N238-C235
+C274     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C274-C224-N238-C235
+C274     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C274-C224-N238-C235
+C206     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C206-C224-C235-N238
+C206     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C206-C224-C235-N238
+C206     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C206-C224-C235-N238
+C206     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C206-C224-N238-C235
+C206     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C206-C224-N238-C235
+C206     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C206-C224-N238-C235
+C214     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C214-C224-C235-N238
+C214     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C214-C224-C235-N238
+C214     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C214-C224-C235-N238
+C214     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C214-C224-N238-C235
+C214     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C214-C224-N238-C235
+C214     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C214-C224-N238-C235
+C223     C235     ABAN     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C223     C235     ABAN     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C223     C235     ABAN     ABAH        1.68465   2.0   180.000  1.0   ! openff:t75
+C223     C235     ABAN     ABAH        1.22880   1.0     0.000  1.0   ! openff:t75
+H140     C223     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C223-C235-N238
+N238     C223     C235     ABAN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N238-C223-C235-N238
+N238     C223     C235     ABAN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N238-C223-C235-N238
+N238     C223     C235     ABAN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N238-C223-C235-N238
+C235     C223     N238     ABAC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C235-C223-N238-C235
+C235     C223     N238     ABAC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C235-C223-N238-C235
+C235     C223     N238     ABAC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C235-C223-N238-C235
+C223     N238     ABAC     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C223     N238     ABAC     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C223     N238     ABAC     ABAO        1.11020   2.0   180.000  1.0   ! openff:t77
+C223     N238     ABAC     ABAO        0.44675   1.0     0.000  1.0   ! openff:t77
+H140     C223     N238     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C223-N238-C235
+C505     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C505-C224-C235-N238
+C505     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C505-C224-C235-N238
+C505     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C505-C224-C235-N238
+C505     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C505-C224-N238-C235
+C505     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C505-C224-N238-C235
+C505     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C505-C224-N238-C235
+C137     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C137-C224-C235-N238
+C137     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C137-C224-C235-N238
+C137     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C137-C224-C235-N238
+C137     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C137-C224-N238-C235
+C137     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C137-C224-N238-C235
+C137     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C137-C224-N238-C235
+C149     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C149-C224-C235-N238
+C149     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C149-C224-C235-N238
+C149     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C149-C224-C235-N238
+C149     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C149-C224-N238-C235
+C149     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C149-C224-N238-C235
+C149     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C149-C224-N238-C235
+C246     C235     ABAN     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C246     C235     ABAN     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C246     C235     ABAN     ABAH        1.68465   2.0   180.000  1.0   ! openff:t75
+C246     C235     ABAN     ABAH        1.22880   1.0     0.000  1.0   ! openff:t75
+C136     C246     C235     ABAN        2.51400   1.0     0.000  1.0   ! host:OPLSAAM C136-C246-C235-N238
+C136     C246     C235     ABAN        0.35900   2.0   180.000  1.0   ! host:OPLSAAM C136-C246-C235-N238
+C136     C246     C235     ABAN        1.12000   3.0     0.000  1.0   ! host:OPLSAAM C136-C246-C235-N238
+H140     C246     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C246-C235-N238
+N239     C246     C235     ABAN       -0.47000   1.0     0.000  1.0   ! host:OPLSAAM N239-C246-C235-N238
+N239     C246     C235     ABAN        1.37700   2.0   180.000  1.0   ! host:OPLSAAM N239-C246-C235-N238
+N239     C246     C235     ABAN       -1.33500   3.0     0.000  1.0   ! host:OPLSAAM N239-C246-C235-N238
+C235     C246     N239     ABAC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C235-C246-N239-C235
+C235     C246     N239     ABAC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C235-C246-N239-C235
+C235     C246     N239     ABAC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C235-C246-N239-C235
+C246     N239     ABAC     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C246     N239     ABAC     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C246     N239     ABAC     ABAO        1.11020   2.0   180.000  1.0   ! openff:t77
+C246     N239     ABAC     ABAO        0.44675   1.0     0.000  1.0   ! openff:t77
+C136     C246     N239     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C246-N239-C235
+C136     C246     N239     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C246-N239-C235
+C136     C246     N239     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C246-N239-C235
+C245     N239     ABAC     ABACA       1.15000   1.0     0.000  1.0   ! host:OPLSAAM C245-N239-C235-C224
+C245     N239     ABAC     ABACA       3.04500   2.0   180.000  1.0   ! host:OPLSAAM C245-N239-C235-C224
+C245     N239     ABAC     ABAO        3.04500   2.0   180.000  1.0   ! host:OPLSAAM C245-N239-C235-O236
+C136     C245     N239     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C245-N239-C235
+C136     C245     N239     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C245-N239-C235
+C136     C245     N239     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C245-N239-C235
+H140     C246     N239     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C246-N239-C235
+H140     C245     N239     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C245-N239-C235
+N239     ABAC     ABACA    ABACB      -0.33756   4.0     0.000  1.0   ! openff:t23
+N239     ABAC     ABACA    ABACB       0.20621   2.0     0.000  1.0   ! openff:t23
+N239     ABAC     ABACA    ABAHA       0.25105   3.0     0.000  1.0   ! openff:t17
+N239     ABAC     ABACA    ABAN        0.20482   1.0   180.000  1.0   ! openff:t22
+N239     ABAC     ABACA    ABAN       -0.10707   2.0   180.000  1.0   ! openff:t22
+C157     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C157-C224-C235-N238
+C157     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C157-C224-C235-N238
+C157     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C157-C224-C235-N238
+C157     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C157-C224-N238-C235
+C157     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C157-C224-N238-C235
+C157     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C157-C224-N238-C235
+C158     C224     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C158-C224-C235-N238
+C158     C224     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C158-C224-C235-N238
+C158     C224     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C158-C224-C235-N238
+C158     C224     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C158-C224-N238-C235
+C158     C224     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C158-C224-N238-C235
+C158     C224     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C158-C224-N238-C235
+C135     C235     ABAN     ABACA       1.15000   1.0     0.000  1.0   ! host:OPLSAAM C135-C235-N238-C224
+C135     C235     ABAN     ABACA       3.04500   2.0   180.000  1.0   ! host:OPLSAAM C135-C235-N238-C224
+C135     C235     ABAN     ABAH        2.45000   2.0   180.000  1.0   ! host:OPLSAAM C135-C235-N238-H241
+H140     C135     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C135-C235-N238
+C242     N238     ABAC     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C242     N238     ABAC     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C242     N238     ABAC     ABAO        1.11020   2.0   180.000  1.0   ! openff:t77
+C242     N238     ABAC     ABAO        0.44675   1.0     0.000  1.0   ! openff:t77
+H140     C242     N238     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C242-N238-C235
+C293     C235     ABAN     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C293     C235     ABAN     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C293     C235     ABAN     ABAH        1.68465   2.0   180.000  1.0   ! openff:t75
+C293     C235     ABAN     ABAH        1.22880   1.0     0.000  1.0   ! openff:t75
+C135     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C135-C293-C235-N238
+C135     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C135-C293-C235-N238
+C135     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C135-C293-C235-N238
+H140     C293     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C293-C235-N238
+N287     C293     C235     ABAN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N287-C293-C235-N238
+N287     C293     C235     ABAN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N287-C293-C235-N238
+N287     C293     C235     ABAN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N287-C293-C235-N238
+C136     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C136-C293-C235-N238
+C136     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C136-C293-C235-N238
+C136     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C136-C293-C235-N238
+C274     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C274-C293-C235-N238
+C274     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C274-C293-C235-N238
+C274     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C274-C293-C235-N238
+C206     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C206-C293-C235-N238
+C206     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C206-C293-C235-N238
+C206     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C206-C293-C235-N238
+C214     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C214-C293-C235-N238
+C214     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C214-C293-C235-N238
+C214     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C214-C293-C235-N238
+C292     C235     ABAN     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C292     C235     ABAN     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C292     C235     ABAN     ABAH        1.68465   2.0   180.000  1.0   ! openff:t75
+C292     C235     ABAN     ABAH        1.22880   1.0     0.000  1.0   ! openff:t75
+H140     C292     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C292-C235-N238
+N287     C292     C235     ABAN        0.90500   1.0     0.000  1.0   ! host:OPLSAAM N287-C292-C235-N238
+N287     C292     C235     ABAN        1.07700   2.0   180.000  1.0   ! host:OPLSAAM N287-C292-C235-N238
+N287     C292     C235     ABAN       -0.23500   3.0     0.000  1.0   ! host:OPLSAAM N287-C292-C235-N238
+C505     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C505-C293-C235-N238
+C505     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C505-C293-C235-N238
+C505     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C505-C293-C235-N238
+C137     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C137-C293-C235-N238
+C137     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C137-C293-C235-N238
+C137     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C137-C293-C235-N238
+C149     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C149-C293-C235-N238
+C149     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C149-C293-C235-N238
+C149     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C149-C293-C235-N238
+C295     C235     ABAN     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C295     C235     ABAN     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C295     C235     ABAN     ABAH        1.68465   2.0   180.000  1.0   ! openff:t75
+C295     C235     ABAN     ABAH        1.22880   1.0     0.000  1.0   ! openff:t75
+C136     C295     C235     ABAN        2.51400   1.0     0.000  1.0   ! host:OPLSAAM C136-C295-C235-N238
+C136     C295     C235     ABAN        0.35900   2.0   180.000  1.0   ! host:OPLSAAM C136-C295-C235-N238
+C136     C295     C235     ABAN        1.12000   3.0     0.000  1.0   ! host:OPLSAAM C136-C295-C235-N238
+H140     C295     C235     ABAN        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C295-C235-N238
+N309     C295     C235     ABAN       -0.47000   1.0     0.000  1.0   ! host:OPLSAAM N309-C295-C235-N238
+N309     C295     C235     ABAN        1.37700   2.0   180.000  1.0   ! host:OPLSAAM N309-C295-C235-N238
+N309     C295     C235     ABAN       -1.33500   3.0     0.000  1.0   ! host:OPLSAAM N309-C295-C235-N238
+C157     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C157-C293-C235-N238
+C157     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C157-C293-C235-N238
+C157     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C157-C293-C235-N238
+C158     C293     C235     ABAN        0.88900   1.0     0.000  1.0   ! host:OPLSAAM C158-C293-C235-N238
+C158     C293     C235     ABAN        0.20900   2.0   180.000  1.0   ! host:OPLSAAM C158-C293-C235-N238
+C158     C293     C235     ABAN       -0.05500   3.0     0.000  1.0   ! host:OPLSAAM C158-C293-C235-N238
+C271     C283     N238     ABAC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C271-C283-N238-C235
+C271     C283     N238     ABAC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C271-C283-N238-C235
+C271     C283     N238     ABAC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C271-C283-N238-C235
+C283     N238     ABAC     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C283     N238     ABAC     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C283     N238     ABAC     ABAO        1.11020   2.0   180.000  1.0   ! openff:t77
+C283     N238     ABAC     ABAO        0.44675   1.0     0.000  1.0   ! openff:t77
+C135     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C135-C283-N238-C235
+C135     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C135-C283-N238-C235
+C135     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C135-C283-N238-C235
+H140     C283     N238     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C283-N238-C235
+C136     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C283-N238-C235
+C136     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C283-N238-C235
+C136     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C283-N238-C235
+C274     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C274-C283-N238-C235
+C274     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C274-C283-N238-C235
+C274     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C274-C283-N238-C235
+C206     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C206-C283-N238-C235
+C206     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C206-C283-N238-C235
+C206     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C206-C283-N238-C235
+C214     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C214-C283-N238-C235
+C214     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C214-C283-N238-C235
+C214     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C214-C283-N238-C235
+C271     C284     N238     ABAC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C271-C284-N238-C235
+C271     C284     N238     ABAC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C271-C284-N238-C235
+C271     C284     N238     ABAC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C271-C284-N238-C235
+C284     N238     ABAC     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C284     N238     ABAC     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C284     N238     ABAC     ABAO        1.11020   2.0   180.000  1.0   ! openff:t77
+C284     N238     ABAC     ABAO        0.44675   1.0     0.000  1.0   ! openff:t77
+H140     C284     N238     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C284-N238-C235
+C505     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C505-C283-N238-C235
+C505     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C505-C283-N238-C235
+C505     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C505-C283-N238-C235
+C137     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C137-C283-N238-C235
+C137     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C137-C283-N238-C235
+C137     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C137-C283-N238-C235
+C149     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C149-C283-N238-C235
+C149     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C149-C283-N238-C235
+C149     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C149-C283-N238-C235
+C271     C285     N239     ABAC       -1.25600   1.0     0.000  1.0   ! host:OPLSAAM C271-C285-N239-C235
+C271     C285     N239     ABAC        0.10500   2.0   180.000  1.0   ! host:OPLSAAM C271-C285-N239-C235
+C271     C285     N239     ABAC       -0.10000   3.0     0.000  1.0   ! host:OPLSAAM C271-C285-N239-C235
+C285     N239     ABAC     ABACA       1.68465   2.0   180.000  1.0   ! openff:t75
+C285     N239     ABAC     ABACA       1.22880   1.0     0.000  1.0   ! openff:t75
+C285     N239     ABAC     ABAO        1.11020   2.0   180.000  1.0   ! openff:t77
+C285     N239     ABAC     ABAO        0.44675   1.0     0.000  1.0   ! openff:t77
+C136     C285     N239     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C136-C285-N239-C235
+C136     C285     N239     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C136-C285-N239-C235
+C136     C285     N239     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C136-C285-N239-C235
+H140     C285     N239     ABAC        0.00000   1.0     0.000  1.0   ! host:OPLSAAM H140-C285-N239-C235
+C157     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C157-C283-N238-C235
+C157     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C157-C283-N238-C235
+C157     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C157-C283-N238-C235
+C158     C283     N238     ABAC       -0.34100   1.0     0.000  1.0   ! host:OPLSAAM C158-C283-N238-C235
+C158     C283     N238     ABAC        0.06500   2.0   180.000  1.0   ! host:OPLSAAM C158-C283-N238-C235
+C158     C283     N238     ABAC        0.16900   3.0     0.000  1.0   ! host:OPLSAAM C158-C283-N238-C235
+[impropers]
+! ABA improper parameters
+ABACA    ABAN     C235     ABAH         0.2514   180.000   ! openff:i4
+ABACA    ABAC     ABAO     N238         3.3806   180.000   ! openff:i1
+O236     C235     C224     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C224-N238
+H241     N238     ABAC     C224         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C224
+O236     C235     C223     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C223-N238
+H241     N238     ABAC     C223         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C223
+O236     C235     C246     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C246-N238
+C245     N239     ABAC     C246         2.5000   180.000   ! host:OPLSAAM C245-N239-C235-C246
+ABACA    ABAC     ABAO     N239         3.3806   180.000   ! openff:i1
+O236     C235     C135     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C135-N238
+H241     N238     ABAC     C242         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C242
+O236     C235     C293     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C293-N238
+O236     C235     C292     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C292-N238
+O236     C235     C295     ABAN        10.5000   180.000   ! host:OPLSAAM O236-C235-C295-N238
+H241     N238     ABAC     C283         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C283
+H241     N238     ABAC     C284         2.5000   180.000   ! host:OPLSAAM H241-N238-C235-C284
+C245     N239     ABAC     C285         2.5000   180.000   ! host:OPLSAAM C245-N239-C235-C285
