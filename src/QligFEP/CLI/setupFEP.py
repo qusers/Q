@@ -60,6 +60,12 @@ def create_call(**kwargs):
         template += " -sc {softcore_method}"
     if "charge_method" in kwargs and kwargs["charge_method"] != "ion_match":
         template += " -cm {charge_method}"
+    if kwargs.get("hybrid_topology"):
+        template += " -ht"
+    if kwargs.get("hybrid_max_distance") is not None:
+        template += " -hmd {hybrid_max_distance}"
+    if kwargs.get("hybrid_bond_changes"):
+        template += " -hbc"
     return template.format(**kwargs)
 
 
@@ -83,6 +89,12 @@ def submit_command(command: str) -> None:
 def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
     # setup the logger with the desired log level
     setup_logger(level=args.log)
+
+    if args.hybrid_topology:
+        # Check once here, instead of letting every edge's qligfep call fail on an old Kartograf.
+        from ..hybrid_mapping import require_kartograf
+
+        require_kartograf()
 
     cwd = Path.cwd()
 
@@ -172,6 +184,9 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
                 protein_charge=protein_charge,
                 softcore_method=args.softcore_method,
                 charge_method=args.charge_method,
+                hybrid_topology=args.hybrid_topology,
+                hybrid_max_distance=args.hybrid_max_distance,
+                hybrid_bond_changes=args.hybrid_bond_changes,
             )
             command = create_call(**call_kwargs)
             logger.info(f"Submitting the command:\n{command}")
