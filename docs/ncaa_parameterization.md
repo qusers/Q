@@ -42,6 +42,10 @@ How the units are converted, checked against `src/q6`:
 
 ## The backbone decision
 
+**Decided (2026-12-07):** `opls` is the default for QresFEP-X ncAA endpoints. `openff` is kept
+as a check, to quantify how much the hybrid `opls` model matters, and for pure ncAA↔ncAA
+endpoints. It is not used for production mutations from OPLS residues.
+
 QresFEP runs with OPLS-AA/M. Every residue next to X, and every canonical endpoint X is mutated
 from, is OPLS. Two backbone treatments are implemented (`--backbone`):
 
