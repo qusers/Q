@@ -100,6 +100,16 @@ module md
   logical                   :: constrain_solvent, constrain_solute
   logical                   :: constrain_hydrogens
   logical                   :: separate_scaling
+  ! Andersen thermostat for the solute (opt-in, [MD] solute_andersen N): every
+  ! N steps the velocities of all free solute atoms are redrawn from the Maxwell
+  ! distribution at Temp0 (massive collision, then projected onto the
+  ! constraints). The solute is then not Berendsen-scaled and the solvent bath
+  ! uses the solvent temperature only. A Berendsen bath cannot heat a solute
+  ! that exchanges no energy with its surroundings (a decoupled FEP end state).
+  ! 0 = off (default); the random stream is separate from randm and GCMC.
+  integer                   :: solute_andersen = 0
+  integer                   :: andersen_seed = 1
+  integer                   :: andersen_rng_s1 = 1, andersen_rng_s2 = 1
   ! Thermostat treatment of restrained atoms outside the simulation sphere
   ! (excl(i), spherical boundary only). Excluded atoms are integrated under
   ! their positional restraints but do not contribute to Tfree:
@@ -2954,6 +2964,10 @@ subroutine init_shake
   else
     detail_temps = .true.
   end if
+  if (solute_andersen > 0 .and. Ndegfree_solute .eq. 0) then
+    write(*,'(a)') '>>> WARNING: solute_andersen ignored: the solute has no free degrees of freedom.'
+    solute_andersen = 0
+  end if
 
 
 
@@ -3573,6 +3587,17 @@ logical function initialize()
       write(*,'(a)') 'Solute and solvent atoms coupled separately to heat bath.'
     else 
       write(*,'(a)') 'Solute and solvent atoms coupled together to heat bath.'
+    end if
+
+    yes = prm_get_integer_by_key('solute_andersen', solute_andersen, 0)
+    if (solute_andersen < 0) then
+      write(*,'(a)') '>>> ERROR: solute_andersen must be >= 0 (steps between collisions, 0 = off).'
+      initialize = .false.
+    else if (solute_andersen > 0) then
+      yes = prm_get_integer_by_key('solute_andersen_seed', andersen_seed, 1)
+      call andersen_seed_stream(andersen_seed)
+      write(*,'(a,i0,a,i0)') 'Solute coupled to an Andersen heat bath: velocities redrawn every ', &
+        solute_andersen, ' steps, seed ', andersen_seed
     end if
 
     yes = prm_get_string_by_key('excluded_thermostat', excluded_thermostat, 'separate')
@@ -5063,7 +5088,7 @@ subroutine temperature(Temp,Tscale_solute,Tscale_solvent,Ekinmax)
     end if
 
 
-    if (separate_scaling) then
+    if (separate_scaling .or. (solute_andersen > 0 .and. detail_temps)) then
       if ( Tfree_solvent .ne. 0 ) Tscale_solvent = Temp0/Tfree_solvent - 1.0
       Tscale_solvent = sqrt ( 1 + dt/tau_T * Tscale_solvent )
       if ( Tfree_solute .ne. 0 ) Tscale_solute = Temp0/Tfree_solute - 1.0
@@ -5073,6 +5098,8 @@ subroutine temperature(Temp,Tscale_solute,Tscale_solvent,Ekinmax)
       Tscale_solvent = sqrt ( 1 + dt/tau_T * Tscale_solvent )
       Tscale_solute = Tscale_solvent
     end if
+    ! Andersen solute: no Berendsen scaling, the collisions set its temperature
+    if (solute_andersen > 0) Tscale_solute = 1.0d0
 
     ! Excluded atoms (solute and solvent) form one group with its own bath.
     ! Ndegf - Ndegfree = 3*nexats - (constraints involving excluded atoms).
@@ -5873,6 +5900,8 @@ subroutine md_run
   real(8)                         :: Ekinmax
   real(8)                         :: Tscale_solute,Tscale_solvent
   real(8)                         :: scale_i
+  real(8)                         :: andersen_sd
+  logical                         :: andersen_now, andersen_atom
   logical                         :: split_excl
   real(8)                         :: time0, time1, time_per_step, startloop
   real(8)                         :: progress_percent
@@ -6281,6 +6310,9 @@ subroutine md_run
       split_excl = (.not. use_PBC) .and. nexats > 0 .and. &
         trim(excluded_thermostat) /= 'legacy'
 
+      andersen_now = solute_andersen > 0
+      if (andersen_now) andersen_now = mod(istep+1, solute_andersen) == 0
+
       !solute atoms first
       do i=1,nat_solute
         i3=i*3-3
@@ -6299,6 +6331,22 @@ subroutine md_run
         v(i3+3)= ( v(i3+3)-d(i3+3)*winv(i)*dt ) * scale_i
         xx(i3+3) = x(i3+3)
         x(i3+3) = x(i3+3) + v(i3+3)*dt
+
+        ! Andersen collision: new Maxwell velocities for free solute atoms. v holds
+        ! the half-step velocity v(t+dt/2): draw v(t) and add the half kick of
+        ! the force at t, or every collision skips a restoring impulse and heats
+        ! stiff bonds.
+        andersen_atom = andersen_now .and. winv(i) > 0.0
+        if (andersen_atom .and. .not. use_PBC .and. nexats > 0) then
+          if (excl(i)) andersen_atom = .false.
+        end if
+        if (andersen_atom) then
+          andersen_sd = sqrt(boltz*Temp0*dble(winv(i)))
+          v(i3+1) = andersen_sd*andersen_gauss() - 0.5d0*d(i3+1)*winv(i)*dt
+          v(i3+2) = andersen_sd*andersen_gauss() - 0.5d0*d(i3+2)*winv(i)*dt
+          v(i3+3) = andersen_sd*andersen_gauss() - 0.5d0*d(i3+3)*winv(i)*dt
+          x(i3+1:i3+3) = xx(i3+1:i3+3) + v(i3+1:i3+3)*dt
+        end if
       end do
 
       !now solvent atoms
@@ -19583,6 +19631,47 @@ subroutine gcmc_seed_stream(seed)
     discard = gcmc_rand()
   end do
 end subroutine gcmc_seed_stream
+
+
+real(8) function andersen_rand()
+!!  Uniform random number in (0,1) for the solute Andersen thermostat; the same
+!!  generator as gcmc_rand, with its own state.
+  integer :: k, z
+
+  k = andersen_rng_s1/53668
+  andersen_rng_s1 = 40014*(andersen_rng_s1 - k*53668) - k*12211
+  if (andersen_rng_s1 < 0) andersen_rng_s1 = andersen_rng_s1 + 2147483563
+  k = andersen_rng_s2/52774
+  andersen_rng_s2 = 40692*(andersen_rng_s2 - k*52774) - k*3791
+  if (andersen_rng_s2 < 0) andersen_rng_s2 = andersen_rng_s2 + 2147483399
+  z = andersen_rng_s1 - andersen_rng_s2
+  if (z < 1) z = z + 2147483562
+  andersen_rand = dble(z)*4.656613057391769d-10
+end function andersen_rand
+
+
+real(8) function andersen_gauss()
+!!  Standard normal deviate (Box-Muller) from the Andersen stream.
+  real(8) :: u1, u2
+
+  u1 = andersen_rand()
+  u2 = andersen_rand()
+  andersen_gauss = sqrt(-2.0d0*log(u1))*cos(2.0d0*pi*u2)
+end function andersen_gauss
+
+
+subroutine andersen_seed_stream(seed)
+!!  Start the Andersen random stream from an integer seed.
+  integer, intent(in) :: seed
+  integer :: i
+  real(8) :: discard
+
+  andersen_rng_s1 = abs(mod(seed, 2147483562)) + 1
+  andersen_rng_s2 = 362436069
+  do i = 1, 20
+    discard = andersen_rand()
+  end do
+end subroutine andersen_seed_stream
 
 
 logical function gcmc_in_region(iw)
