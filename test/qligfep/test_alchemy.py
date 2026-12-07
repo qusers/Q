@@ -15,6 +15,7 @@ from QligFEP.alchemy import (
     MappingError,
     QForceField,
 )
+from QligFEP.alchemy.hybrid import HybridTopology
 from QligFEP.qresfep import QresFEP
 
 CANONICAL = ["ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HID", "HIE", "HIP", "ILE",
@@ -195,9 +196,17 @@ def test_qresfep_zeroes_exactly_the_cross_branch_angles(tmp_path, states, a, b):
     d = dual(states, a, b)
     angles, torsions = _qresfep_zeroed(tmp_path, a, b)
     assert angles == d.cross_branch["angles"]
-    # QresFEP zeroes the chi1 heavy-atom torsions only; every one it zeroes is a real
-    # cross-branch term, but hydrogen-containing ones are left in the hybrid.
-    assert torsions <= d.cross_branch["torsions"]
+    # chi1_atoms includes the CB hydrogens, so QresFEP removes every cross-branch torsion
+    # (also seen in the engine by the endpoint-energy harness for LEU39ALA).
+    assert torsions == d.cross_branch["torsions"]
+
+
+@pytest.mark.parametrize("a,b", [(a, b) for a, b in itertools.permutations(CANONICAL, 2)
+                                 if "PRO" not in (a, b)])
+def test_qresfep_policy_equals_removing_every_cross_branch_term(ff, states, a, b):
+    d = dual(states, a, b)
+    h = HybridTopology.from_diff(d, ff, cross_branch="qresfep")
+    assert h.zeroed["torsions"] == d.cross_branch["torsions"]
 
 
 @pytest.mark.parametrize("a,b", [(a, b) for a, b in itertools.permutations(CANONICAL, 2)
@@ -218,7 +227,6 @@ def test_every_proline_mutation_is_a_ring_change(states, other):
 
 # -- hybrid topology self-checks --------------------------------------------------------------
 
-from QligFEP.alchemy.hybrid import HybridTopology  # noqa: E402
 
 
 def hybrid(ff, states, a, b, **kw):
@@ -257,6 +265,6 @@ def test_proline_needs_bonded_switching_and_has_a_dual_junction(ff, states):
 
 
 def test_zeroing_all_cross_branch_terms_reduces_dummy_coupling(ff, states):
-    kept = hybrid(ff, states, "LEU", "ALA", cross_branch="qresfep").dummy_junctions("A")[0]
+    kept = hybrid(ff, states, "LEU", "ALA", cross_branch="none").dummy_junctions("A")[0]
     clean = hybrid(ff, states, "LEU", "ALA", cross_branch="all").dummy_junctions("A")[0]
     assert len(clean.coupling_terms["torsions"]) < len(kept.coupling_terms["torsions"])

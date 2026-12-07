@@ -191,6 +191,6 @@ class ChemicalState:
             bonds=bonds,
             impropers=impropers,
             stereo=stereo,
-            provenance={"builder": "ChemicalState.from_q_residue", "context": f"{previous}-X-{following}"},
+            provenance={"builder": "ChemicalState.from_q_residue", "residue": residue, "context": f"{previous}-X-{following}"},
         )
         return state.parameterize(ff)

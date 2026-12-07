@@ -29,7 +29,7 @@ ChemicalState (endpoint Hamiltonian, term by term)  x2
 
 | Case | Class | Key findings |
 |---|---|---|
-| Leu→Ala (dual topology) | T1 | Both branches hang from CA only. Hybrid adds 1 cross-branch angle (CB–CA–cb) and 6 cross-branch torsions; QresFEP zeroes the angle and only the χ1 heavy-atom torsion (CG–CB–CA–cb). The 5 hydrogen-containing cross torsions remain in the hybrid. |
+| Leu→Ala (dual topology) | T1 | Both branches hang from CA only. Hybrid adds 1 cross-branch angle (CB–CA–cb) and 6 cross-branch torsions; QresFEP's FEP files remove the angle and all 6 torsions (`chi1_atoms` includes the CB hydrogens); the endpoint-energy harness confirms this in the engine. |
 | Asn→Gly, Gly→Ala | T3 | CA is a mapped atom with A/B parameters (C224, 0.14 ↔ C223, 0.08). QresFEP's 4 zeroed angles are exactly the cross-branch angles. Retyping Gly CA as C224 (what the QresFEP hybrid does) changes **no** bonded or vdW parameter in OPLS-AA/M, so it is harmless for this force field (not in general). |
 | Ala→Pro | T4 | The Pro ring is a B-only branch anchored at **two** common atoms (CA and N): ring closure onto the core. N and CA change type and charge, psi torsion parameters change, and the amide-H improper is replaced by the CD improper. The hybrid couples H (A-only) to the ring (11 cross-branch torsions). Current QresFEP refuses Pro, correctly. |
 | L-Ala→D-Ala (full mapping) | T2 | Every term is COMMON: OPLS-AA/M has no term that distinguishes L from D. A complete mapping therefore gives a zero Hamiltonian change; the stereo change has to come from a different mapping (unmapping the CA substituents), an endpoint-specific chiral restraint/improper with its analytic correction, or both. The diff flags this as "NOT encoded". |
@@ -41,9 +41,10 @@ harness strata (`sidechain` / `gly` / `pro`).
 
 ## Open design questions
 
-1. Cross-branch hydrogen torsions in canonical QresFEP: zero them all (clean endpoint
-   Hamiltonians) or keep (current behaviour)? The endpoint-energy harness should
-   quantify their effect before changing the regression baseline.
+1. *(Resolved.)* Cross-branch torsions in canonical QresFEP: all of them are already
+   removed, hydrogen-containing ones included (an earlier draft of this note said
+   otherwise). The `qresfep` policy now follows `chi1_atoms` and equals `all` for every
+   canonical non-Pro pair.
 2. L/D representation: unmapped CA substituents (dual branch) versus mapped atoms with
    an endpoint-specific chiral improper/restraint. Needs a force-field-independent
    stereo descriptor (signed volume from coordinates) instead of a label.

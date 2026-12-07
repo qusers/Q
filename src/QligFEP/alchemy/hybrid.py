@@ -89,8 +89,11 @@ class HybridTopology:
     @classmethod
     def from_diff(cls, diff, ff, *, cross_branch="all", common_type="A") -> "HybridTopology":
         """``cross_branch``: ``all`` zeroes every cross-branch angle/torsion; ``qresfep``
-        zeroes what QresFEP does (all cross-branch angles, cross-branch torsions that
-        contain no hydrogen); ``none`` keeps them.
+        zeroes what QresFEP's FEP files remove (``_zero_angles``/``_zero_torsions``: every
+        cross-branch angle through CA, and every torsion X-CB-CA-y whose X is a chi1 atom
+        of :func:`QligFEP.amino_acids.chi1_atoms`, CB hydrogens included -- for canonical
+        residues that is every cross-branch torsion, so it equals ``all``; confirmed in
+        the engine by the endpoint-energy harness); ``none`` keeps them.
 
         ``common_type``: which endpoint's atom type a mapped atom with A/B types carries
         in the topology (bonded parameters follow it). ``auto`` tries every A/B choice for
@@ -103,7 +106,7 @@ class HybridTopology:
         elif cross_branch == "qresfep":
             h.zeroed = {"angles": set(diff.cross_branch["angles"]),
                         "torsions": {t for t in diff.cross_branch["torsions"]
-                                     if not any(h._element(x) == "H" for x in t)}}
+                                     if h._qresfep_zeroes(t)}}
         elif cross_branch == "none":
             h.zeroed = {"angles": set(), "torsions": set()}
         else:
@@ -121,6 +124,20 @@ class HybridTopology:
         else:
             h.type_choice = {x: common_type for x in changed}
         return h
+
+    def _qresfep_zeroes(self, torsion: tuple[str, ...]) -> bool:
+        """Whether QresFEP's ``_zero_torsions`` removes this cross-branch torsion: one
+        end is a chi1 atom (bonded to CB, hydrogens included) of its own side chain."""
+        from QligFEP.amino_acids import chi1_atoms
+
+        a_name, b_name = self._endpoint_names()
+        a_res, b_res = self.diff.state_a.provenance.get("residue"), self.diff.state_b.provenance.get("residue")
+        for end in (torsion[0], torsion[-1]):
+            if end in b_name and end.startswith("b:") and b_name[end] in chi1_atoms(b_res or ""):
+                return True
+            if end in a_name and not end.startswith("b:") and end in chi1_atoms(a_res or ""):
+                return True
+        return False
 
     # -- atoms -------------------------------------------------------------------------
 
