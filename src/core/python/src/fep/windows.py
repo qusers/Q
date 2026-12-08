@@ -60,7 +60,9 @@ def _one_pass(engine, config, start, points, energy_file, steps, energy, discard
         lam = grid_lambda(k)
         engine.update_config(
             steps=steps, stepsize=config.stepsize, temperature=config.temperature,
-            bath_coupling=config.bath_coupling, constrain_hydrogens=True, constrain_solute=False,
+            # back to the thermostat of the input (the heating uses Berendsen)
+            thermostat=config.thermostat, bath_coupling=config.bath_coupling,
+            constrain_hydrogens=True, constrain_solute=False,
             seq_restraints=config.seq_restraints, dist_restraints=config.dist_restraints,
             lambdas=(1.0 - lam, lam), foreign_lambdas=[grid_lambda(o) for o in others],
             energy=energy, energy_file=str(energy_file))

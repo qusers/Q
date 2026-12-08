@@ -66,6 +66,8 @@ class Engine:
         temperature: float = _KEEP,
         thermostat: str = _KEEP,
         bath_coupling: float = _KEEP,
+        langevin_friction: float = _KEEP,
+        langevin_seed: int = _KEEP,
         constrain_solvent: bool = _KEEP,
         constrain_solute: bool = _KEEP,
         constrain_hydrogens: bool = _KEEP,
@@ -140,6 +142,8 @@ class Engine:
         md.temperature = config.temperature
         md.thermostat = config.thermostat
         md.bath_coupling = config.bath_coupling
+        md.langevin_friction = config.langevin_friction
+        md.langevin_seed = config.langevin_seed
         md.constraint_solvent = md.shake_solvent = config.constrain_solvent
         md.constraint_solute = md.shake_solute = config.constrain_solute
         md.constraint_hydrogens = md.shake_hydrogens = config.constrain_hydrogens

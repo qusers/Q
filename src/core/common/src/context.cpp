@@ -532,6 +532,12 @@ void Context::validate_stage(const StageSettings& stage) const {
     if (s.stepsize <= 0) throw InputError("Stage stepsize must be > 0.");
     if (s.temperature <= 0) throw InputError("Stage temperature must be > 0 (no dynamics at zero temperature).");
     if (s.bath_coupling < s.stepsize) throw InputError("Stage bath_coupling must be >= stepsize.");
+    if (s.thermostat != "berendsen" && s.thermostat != "langevin") {
+        throw InputError("thermostat must be berendsen or langevin, not '" + s.thermostat + "'.");
+    }
+    if (s.thermostat == "langevin" && !(s.langevin_friction > 0.0)) {
+        throw InputError("langevin_friction must be > 0 (1/ps).");
+    }
 }
 
 void Context::apply_stage(const StageSettings& stage) {
@@ -544,6 +550,8 @@ void Context::apply_stage(const StageSettings& stage) {
     md.temperature = s.temperature;
     md.thermostat = s.thermostat;
     md.bath_coupling = s.bath_coupling;
+    md.langevin_friction = s.langevin_friction;
+    md.langevin_seed = s.langevin_seed;
     md.constraint_solvent = s.constraint_solvent;
     md.constraint_solute = s.constraint_solute;
     md.constraint_hydrogens = s.constraint_hydrogens;

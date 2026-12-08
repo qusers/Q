@@ -12,6 +12,10 @@ struct md_t {
     double temperature;
     std::string thermostat;
     double bath_coupling;
+    // thermostat langevin: friction in 1/ps, and the seed of its random forces
+    double langevin_friction = 10.0;
+    int langevin_seed = 1;
+
     int random_seed;
     double initial_temperature;
     // initial_temperature was given: new Maxwell velocities are drawn (also on a restart),
@@ -292,7 +296,7 @@ struct q_shake_t {
     int ai;  // 1-based topology atom
     int aj;  // 1-based topology atom
     double dist;
-}; // ParseResult::q_shakes layout: [state * n_shakes + i]
+};  // ParseResult::q_shakes layout: [state * n_shakes + i]
 
 struct q_softcore_t {
     double s;

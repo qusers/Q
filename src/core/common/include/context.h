@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -23,9 +24,10 @@ class Context {
 
     CommandInfo command_info;
     bool fresh_start = false;
-    int step = 0;            // the current step
-    int n_atoms = 0;         // the total number of atoms
-    int n_atoms_solute = 0;  // the total number of solute number, in our system [0, n_atoms_solute) are solute, [n_atoms_solute, n_atoms) are water atoms
+    int step = 0;                      // the current step
+    std::uint64_t langevin_steps = 0;  // Langevin steps done by this engine; numbers its random forces
+    int n_atoms = 0;                   // the total number of atoms
+    int n_atoms_solute = 0;            // the total number of solute number, in our system [0, n_atoms_solute) are solute, [n_atoms_solute, n_atoms) are water atoms
     double dt = 0.0;
     int n_excluded = 0;
     md_t md;
