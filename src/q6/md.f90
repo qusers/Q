@@ -174,6 +174,13 @@ module md
   real(8)                   :: Dwmz, awmz, rwat_in
   real(8)                   :: fkwpol
   logical                   :: wpol_restr, wpol_Born
+  ! [solvent] polarization_smooth on: the polarization restraint with smooth
+  ! shell weights (switch width polarization_switch_r, A) and a smooth rank
+  ! (width polarization_switch_theta, degrees), so that it is the gradient of
+  ! an energy. The default (off) is the original rank-based form, whose energy
+  ! jumps whenever a water changes shell and which heats the system.
+  logical                   :: wpol_smooth = .false.
+  real(8)                   :: wpol_switch_r = 0.2_8, wpol_switch_theta = 3.0_8
   logical                   :: wpol_adapt = .true.
   logical                   :: wpol_zero_offsets = .false.
   logical                   :: wpol_minimizing = .false.
@@ -3999,6 +4006,21 @@ logical function initialize()
         if(.not. prm_get_real8_by_key('polarization_force', fkwpol)) then
           write(*,'(a)') 'Solvent polarization force constant set to default'
           fkwpol = -1 ! this will be set in water_sphere, once target radius is known
+        end if
+        yes = prm_get_logical_by_key('polarization_smooth', wpol_smooth, .false.)
+        if (wpol_smooth) then
+          yes = prm_get_real8_by_key('polarization_switch_r', wpol_switch_r, 0.2_8)
+          yes = prm_get_real8_by_key('polarization_switch_theta', wpol_switch_theta, 3.0_8)
+          if (.not. wpol_restr) then
+            write(*,'(a)') '>>> ERROR: polarization_smooth on requires polarization on (section solvent)'
+            initialize = .false.
+          else if (wpol_switch_r <= 0.0_8 .or. wpol_switch_theta <= 0.0_8) then
+            write(*,'(a)') '>>> ERROR: polarization_switch_r and polarization_switch_theta must be > 0.'
+            initialize = .false.
+          else
+            write(*,'(a,f6.3,a,f6.2,a)') 'Smooth polarization restraint: shell switch ', &
+              wpol_switch_r, ' A, rank switch ', wpol_switch_theta, ' degrees'
+          end if
         end if
         yes = prm_get_real8_by_key('morse_depth', Dwmz, -1._8)
         yes = prm_get_real8_by_key('morse_width', awmz, -1._8)
@@ -18084,6 +18106,11 @@ subroutine watpol
   !  E, wshell, bndw0, deg2rad, angw0, nwat, theta, theta0, nat_pro, x, xwcent,
   !  tdum, nwpolr_shell, list_sh, pi, nsort, istep, itdis_update, fkwpol, d
 
+  if (wpol_smooth) then
+    call watpol_smooth
+    return
+  end if
+
   ! reset wshell%n_insh
   wshell(:)%n_insh = 0
 
@@ -18242,6 +18269,242 @@ subroutine watpol
     end if
   end do
 end subroutine watpol
+
+!-----------------------------------------------------------------------
+
+real(8) function wpol_step(x)
+!!  C2 smooth step: 0 for x <= -1, 1 for x >= 1.
+  real(8), intent(in) :: x
+  real(8) :: y
+  y = max(-1.0_8, min(1.0_8, x))
+  wpol_step = 0.5_8 + (15.0_8*y - 10.0_8*y**3 + 3.0_8*y**5)/16.0_8
+end function wpol_step
+
+
+real(8) function wpol_dstep(x)
+!!  Derivative of wpol_step.
+  real(8), intent(in) :: x
+  if (abs(x) >= 1.0_8) then
+    wpol_dstep = 0.0_8
+  else
+    wpol_dstep = 15.0_8*(1.0_8 - x*x)**2/16.0_8
+  end if
+end function wpol_dstep
+
+
+subroutine wpol_add_dtheta(iw, g)
+!!  d = d + g * dtheta/dx for water iw (theta: angle between dipole and radial vector).
+  integer, intent(in) :: iw
+  real(8), intent(in) :: g
+  integer :: i, i3
+  real(8) :: rmu(3), rcu(3), pc(3), pm(3), rm, rc, scp, lc, lm, f0, f1(9), f2(3)
+
+  i  = nat_solute + iw*3-2
+  i3 = i*3-3
+  rmu(1) = x(i3+4) + x(i3+7) - 2.*x(i3+1)
+  rmu(2) = x(i3+5) + x(i3+8) - 2.*x(i3+2)
+  rmu(3) = x(i3+6) + x(i3+9) - 2.*x(i3+3)
+  rm = sqrt(rmu(1)**2 + rmu(2)**2 + rmu(3)**2)
+  rmu(:) = rmu(:)/rm
+  rcu(1) = x(i3+1) - xwcent(1)
+  rcu(2) = x(i3+2) - xwcent(2)
+  rcu(3) = x(i3+3) - xwcent(3)
+  rc = sqrt(rcu(1)**2 + rcu(2)**2 + rcu(3)**2)
+  rcu(:) = rcu(:)/rc
+  scp = rmu(1)*rcu(1) + rmu(2)*rcu(2) + rmu(3)*rcu(3)
+  if (scp >  1.0) scp =  1.0
+  if (scp < -1.0) scp = -1.0
+  pc(:) = rcu(:) - rmu(:)*scp
+  pm(:) = rmu(:) - rcu(:)*scp
+  lc = sqrt(pc(1)**2 + pc(2)**2 + pc(3)**2)
+  if (lc < 1.0d-4) then
+    ! as in watpol: near theta = 0 or pi use unit vectors
+    lm = sqrt(pm(1)**2 + pm(2)**2 + pm(3)**2)
+    if (lc > 0.0d0) then
+      pc(:) = pc(:)/lc
+    else
+      pc(:) = 0.0d0
+    end if
+    if (lm > 0.0d0) then
+      pm(:) = pm(:)/lm
+    else
+      pm(:) = 0.0d0
+    end if
+    f0 = -g
+  else
+    f0 = -g/sin(acos(scp))
+  end if
+  f1(1:3) = -2.*pc(:)/rm
+  f1(4:6) =     pc(:)/rm
+  f1(7:9) =     pc(:)/rm
+  f2(:) = pm(:)/rc
+  d(i3+1:i3+3) = d(i3+1:i3+3) + f0*(f1(1:3) + f2(:))
+  d(i3+4:i3+6) = d(i3+4:i3+6) + f0*f1(4:6)
+  d(i3+7:i3+9) = d(i3+7:i3+9) + f0*f1(7:9)
+end subroutine wpol_add_dtheta
+
+
+subroutine watpol_smooth
+!!  Polarization restraint as a smooth function of the coordinates:
+!!
+!!    U = sum_s sum_i w_si * fkwpol/2 * (theta_i - theta0(a_si) + theta_corr_s)**2
+!!
+!!  w_si: weight of water i in shell s, a smooth step of width
+!!  polarization_switch_r at each shell boundary (the outermost shell has no
+!!  outer boundary). a_si = 1 - 2 R_si/N_s with the smooth rank
+!!  R_si = w_si/2 + sum_(j/=i) w_sj S((theta_i - theta_j)/sigma) and
+!!  N_s = sum_j w_sj. With hard steps this is exactly watpol: w in {0,1} and
+!!  a = 1 + (1 - 2 il)/n for the il-th smallest theta. Forces include the
+!!  derivatives of the weights and of the targets. theta_corr is adapted
+!!  every itdis_update steps as in watpol unless polarization_adaptation is off.
+  integer :: iw, is, i, i3, n, l, m
+  real(8) :: rin, rup, delta, sigma, w, dw, nw, xx_, sx, t, th0, dth0, dl, u, avec
+  real(8) :: rcu(3), rmu(3), rm, scp, sumw_t
+  integer, allocatable, save :: mem(:)
+  real(8), allocatable, save :: rcw(:), ws(:), dws(:), rr(:), uu(:), bb(:), gt(:), gw(:)
+
+  if (.not. allocated(mem)) then
+    allocate(mem(nwat), rcw(nwat), ws(nwat), dws(nwat), rr(nwat), uu(nwat), bb(nwat), gt(nwat), gw(nwat))
+  else if (size(mem) < nwat) then
+    deallocate(mem, rcw, ws, dws, rr, uu, bb, gt, gw)
+    allocate(mem(nwat), rcw(nwat), ws(nwat), dws(nwat), rr(nwat), uu(nwat), bb(nwat), gt(nwat), gw(nwat))
+  end if
+  delta = wpol_switch_r
+  sigma = wpol_switch_theta*deg2rad
+
+  ! theta and radius of every water (excluded topology waters: rcw = -1)
+  do iw = 1, nwat
+    theta(iw) = 0.0
+    theta0(iw) = 0.0
+    rcw(iw) = -1.0_8
+    i  = nat_solute + iw*3-2
+    if (excl(i)) cycle
+    i3 = i*3-3
+    rmu(1) = x(i3+4) + x(i3+7) - 2.*x(i3+1)
+    rmu(2) = x(i3+5) + x(i3+8) - 2.*x(i3+2)
+    rmu(3) = x(i3+6) + x(i3+9) - 2.*x(i3+3)
+    rm = sqrt(rmu(1)**2 + rmu(2)**2 + rmu(3)**2)
+    rcu(1) = x(i3+1) - xwcent(1)
+    rcu(2) = x(i3+2) - xwcent(2)
+    rcu(3) = x(i3+3) - xwcent(3)
+    rcw(iw) = sqrt(rcu(1)**2 + rcu(2)**2 + rcu(3)**2)
+    scp = (rmu(1)*rcu(1) + rmu(2)*rcu(2) + rmu(3)*rcu(3))/(rm*rcw(iw))
+    if (scp >  1.0) scp =  1.0
+    if (scp < -1.0) scp = -1.0
+    theta(iw) = acos(scp)
+  end do
+
+  ! adapt theta_corr and report, as in watpol
+  if ( istep .ne. 0 .and. mod(istep,itdis_update) .eq. 0 .and. &
+      .not. foreign_hamiltonian_evaluation .and. .not. wpol_minimizing) then
+    call centered_heading('Water polarization restraint data', '-')
+    write(*,'(a)') 'shell    <n>    <theta>    theta_0 theta_corr'
+    do is = 1, nwpolr_shell
+      wshell(is)%avtheta = wshell(is)%avtheta / real (itdis_update)
+      wshell(is)%avn_insh = wshell(is)%avn_insh / real (itdis_update)
+      if (wpol_adapt) &
+        wshell(is)%theta_corr = wshell(is)%theta_corr + wshell(is)%avtheta-acos(wshell(is)%cstb)
+      write (*,10) is,wshell(is)%avn_insh,wshell(is)%avtheta/deg2rad, &
+        acos(wshell(is)%cstb)/deg2rad,wshell(is)%theta_corr/deg2rad
+10    format(i5,1x,f6.1,3x,f8.3,3x,f8.3,3x,f8.3)
+      wshell(is)%avtheta = 0.0
+      wshell(is)%avn_insh = 0.0
+    end do
+  end if
+
+  do is = 1, nwpolr_shell
+    rin = wshell(is)%rout - wshell(is)%dr
+    rup = wshell(is)%rout
+    ! members: waters with a nonzero weight in this shell
+    n = 0
+    nw = 0.0_8
+    do iw = 1, nwat
+      if (rcw(iw) < 0.0_8) cycle
+      if (rcw(iw) <= rin - delta) cycle
+      if (is > 1 .and. rcw(iw) >= rup + delta) cycle
+      w  = wpol_step((rcw(iw) - rin)/delta)
+      dw = wpol_dstep((rcw(iw) - rin)/delta)/delta
+      if (is > 1) then
+        w  = w  - wpol_step((rcw(iw) - rup)/delta)
+        dw = dw - wpol_dstep((rcw(iw) - rup)/delta)/delta
+      end if
+      if (w <= 0.0_8) cycle
+      n = n + 1
+      mem(n) = iw
+      ws(n) = w
+      dws(n) = dw
+      nw = nw + w
+    end do
+    wshell(is)%n_insh = n
+    if (n == 0) cycle
+
+    ! smooth ranks
+    do l = 1, n
+      rr(l) = 0.5_8*ws(l)
+      do m = 1, n
+        if (m == l) cycle
+        rr(l) = rr(l) + ws(m)*wpol_step((theta(mem(l)) - theta(mem(m)))/sigma)
+      end do
+    end do
+
+    ! energy, d U/d theta (direct part) and the target coefficients
+    avec = 0.0_8
+    sumw_t = 0.0_8
+    do l = 1, n
+      iw = mem(l)
+      xx_ = 1.0_8 - 2.0_8*rr(l)/nw
+      t = acos(max(-1.0_8, min(1.0_8, xx_)))
+      th0 = t - 1.5_8*sin(t)*dble(wshell(is)%cstb)
+      dth0 = -(1.0_8 - 1.5_8*dble(wshell(is)%cstb)*cos(t))/sqrt(max(1.0_8 - xx_*xx_, 1.0d-12))
+      if (th0 < 0.0_8) then
+        th0 = 0.0_8
+        dth0 = 0.0_8
+      else if (th0 > pi) then
+        th0 = pi
+        dth0 = 0.0_8
+      end if
+      theta0(iw) = th0
+      dl = theta(iw) - th0 + dble(wshell(is)%theta_corr)
+      uu(l) = 0.5_8*fkwpol*dl*dl
+      E%restraint%water_pol = E%restraint%water_pol + ws(l)*uu(l)
+      gt(l) = ws(l)*fkwpol*dl
+      ! h = -g*dth0, b = -2h/N; avec = 2 sum(h R)/N**2
+      bb(l) = 2.0_8*gt(l)*dth0/nw
+      avec = avec - 2.0_8*gt(l)*dth0*rr(l)/nw**2
+      sumw_t = sumw_t + ws(l)*theta(iw)
+    end do
+
+    ! derivatives through the ranks
+    do l = 1, n
+      gw(l) = uu(l) + 0.5_8*bb(l) + avec
+      do m = 1, n
+        if (m == l) cycle
+        sx = (theta(mem(l)) - theta(mem(m)))/sigma
+        gt(l) = gt(l) + wpol_dstep(sx)*(bb(l)*ws(m) - bb(m)*ws(l))/sigma
+        gw(l) = gw(l) + bb(m)*wpol_step(-sx)
+      end do
+    end do
+
+    ! forces
+    do l = 1, n
+      iw = mem(l)
+      call wpol_add_dtheta(iw, gt(l))
+      if (dws(l) /= 0.0_8) then
+        i  = nat_solute + iw*3-2
+        i3 = i*3-3
+        rcu(1) = x(i3+1) - xwcent(1)
+        rcu(2) = x(i3+2) - xwcent(2)
+        rcu(3) = x(i3+3) - xwcent(3)
+        d(i3+1:i3+3) = d(i3+1:i3+3) + gw(l)*dws(l)*rcu(:)/rcw(iw)
+      end if
+    end do
+
+    if (.not. foreign_hamiltonian_evaluation .and. .not. wpol_minimizing) then
+      wshell(is)%avtheta = wshell(is)%avtheta + sumw_t/nw
+      wshell(is)%avn_insh = wshell(is)%avn_insh + nw
+    end if
+  end do
+end subroutine watpol_smooth
 
 
 !----------------------------------------------------------------------------
