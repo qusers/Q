@@ -19654,6 +19654,17 @@ subroutine langevin_step_atom(i)
   real(8) :: sd
 
   i3 = i*3 - 3
+  if (use_gcmc .and. i > nat_solute) then
+    if (gcmc_state((i - nat_solute + 2)/3) == GCMC_GHOST) then
+      ! a parked GCMC ghost is out of SETTLE and must stay at rest
+      do k = 1, 3
+        v(i3+k) = v(i3+k) - d(i3+k)*winv(i)*dt
+        xx(i3+k) = x(i3+k)
+        x(i3+k) = x(i3+k) + v(i3+k)*dt
+      end do
+      return
+    end if
+  end if
   sd = langevin_c2*sqrt(dble(winv(i)))
   do k = 1, 3
     v(i3+k) = (v(i3+k) - d(i3+k)*winv(i)*dt)*langevin_c1 + sd*langevin_gauss()
