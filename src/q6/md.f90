@@ -111,6 +111,19 @@ module md
   !               can pump energy into the excluded region (issue #131).
   character(len=16)         :: excluded_thermostat = 'separate'
   real(8)                   :: Tscale_excl = 1.0_8
+  ! [MD] thermostat: 'berendsen' (default, the baths above) or 'langevin'.
+  ! Langevin couples every atom to the bath on its own: after the force kick
+  ! v = c1*v + c2*sqrt(winv)*N(0,1), c1 = exp(-friction*stepsize),
+  ! c2 = sqrt(kT*(1-c1**2)). Keywords as in QGPU: langevin_friction (1/ps,
+  ! default 1000/bath_coupling) and langevin_seed (default random_seed).
+  character(len=16)         :: thermostat = 'berendsen'
+  logical                   :: use_langevin = .false.
+  real(8)                   :: langevin_friction = 0.0_8
+  integer                   :: langevin_seed = 1
+  real(8)                   :: langevin_c1 = 1.0_8, langevin_c2 = 0.0_8
+  integer                   :: langevin_rng_s1 = 1, langevin_rng_s2 = 1
+  logical                   :: langevin_have_spare = .false.
+  real(8)                   :: langevin_spare = 0.0_8
 
   integer, parameter        :: CONSTRAINT_SHAKE = 1
   integer, parameter        :: CONSTRAINT_SETTLE = 2
@@ -3589,6 +3602,41 @@ logical function initialize()
       write(*,'(a)') '>>> ERROR: excluded_thermostat must be separate, none or legacy.'
       initialize = .false.
     end select
+
+    yes = prm_get_string_by_key('thermostat', thermostat, 'berendsen')
+    call locase(thermostat)
+    select case (trim(thermostat))
+    case ('berendsen')
+      use_langevin = .false.
+    case ('langevin')
+      use_langevin = .true.
+      ! tau_T is already in internal units here; the default friction is
+      ! 1000/bath_coupling per ps with bath_coupling in fs, as in QGPU
+      if (.not. prm_get_real8_by_key('langevin_friction', langevin_friction)) then
+        langevin_friction = 1000.0_8/(tau_T/0.020462_8)
+      end if
+      if (.not. prm_get_integer_by_key('langevin_seed', langevin_seed)) then
+        yes = prm_get_integer_by_key('random_seed', langevin_seed, 1)
+      end if
+      if (langevin_friction <= 0.0_8) then
+        write(*,'(a)') '>>> ERROR: langevin_friction must be > 0 (1/ps).'
+        initialize = .false.
+      else if (langevin_seed <= 0) then
+        write(*,'(a)') '>>> ERROR: langevin_seed must be > 0.'
+        initialize = .false.
+      else
+        ! dt is in internal units; dt/0.020462 is the step in fs
+        langevin_c1 = exp(-langevin_friction*(dt/0.020462_8)/1000.0_8)
+        langevin_c2 = sqrt(boltz*Temp0*(1.0_8 - langevin_c1**2))
+        call langevin_seed_stream(langevin_seed)
+        write(*,'(a,f10.3,a,i10)') 'Langevin thermostat on every atom: friction (1/ps) =', &
+          langevin_friction, ', seed =', langevin_seed
+        write(*,'(a)') 'Berendsen baths off (separate_scaling and excluded_thermostat do not apply).'
+      end if
+    case default
+      write(*,'(a)') '>>> ERROR: thermostat must be berendsen or langevin.'
+      initialize = .false.
+    end select
 12  format ('Target temperature  =',f10.2)
 13  format ('T-relax time        =',f10.2)
 
@@ -5084,6 +5132,11 @@ subroutine temperature(Temp,Tscale_solute,Tscale_solvent,Ekinmax)
         Tscale_excl = sqrt ( 1 + dt/tau_T * (Temp0/Texcl - 1.0) )
       end if
     end if
+    if (use_langevin) then
+      Tscale_solute = 1.0_8
+      Tscale_solvent = 1.0_8
+      Tscale_excl = 1.0_8
+    end if
 
 
 180 format ('>>> WARNING: hot atom, i =',i10,' Temp(i)=',f10.2)
@@ -6284,6 +6337,10 @@ subroutine md_run
       !solute atoms first
       do i=1,nat_solute
         i3=i*3-3
+        if (use_langevin) then
+          call langevin_step_atom(i)
+          cycle
+        end if
         scale_i = Tscale_solute
         if (split_excl) then
           if (excl(i)) scale_i = Tscale_excl
@@ -6304,6 +6361,10 @@ subroutine md_run
       !now solvent atoms
       do i=nat_solute+1,natom
         i3=i*3-3
+        if (use_langevin) then
+          call langevin_step_atom(i)
+          cycle
+        end if
         scale_i = Tscale_solvent
         if (split_excl) then
           if (excl(i)) scale_i = Tscale_excl
@@ -19583,6 +19644,72 @@ subroutine gcmc_seed_stream(seed)
     discard = gcmc_rand()
   end do
 end subroutine gcmc_seed_stream
+
+
+subroutine langevin_step_atom(i)
+!!  Leapfrog step of atom i under the Langevin thermostat: force kick, then
+!!  v = c1*v + c2*sqrt(winv)*N(0,1), then the position update.
+  integer, intent(in) :: i
+  integer :: i3, k
+  real(8) :: sd
+
+  i3 = i*3 - 3
+  sd = langevin_c2*sqrt(dble(winv(i)))
+  do k = 1, 3
+    v(i3+k) = (v(i3+k) - d(i3+k)*winv(i)*dt)*langevin_c1 + sd*langevin_gauss()
+    xx(i3+k) = x(i3+k)
+    x(i3+k) = x(i3+k) + v(i3+k)*dt
+  end do
+end subroutine langevin_step_atom
+
+
+real(8) function langevin_rand()
+!!  Uniform random number in (0,1) from the Langevin stream (L'Ecuyer, as
+!!  gcmc_rand), separate from randm and from the GCMC stream.
+  integer :: k, z
+
+  k = langevin_rng_s1/53668
+  langevin_rng_s1 = 40014*(langevin_rng_s1 - k*53668) - k*12211
+  if (langevin_rng_s1 < 0) langevin_rng_s1 = langevin_rng_s1 + 2147483563
+  k = langevin_rng_s2/52774
+  langevin_rng_s2 = 40692*(langevin_rng_s2 - k*52774) - k*3791
+  if (langevin_rng_s2 < 0) langevin_rng_s2 = langevin_rng_s2 + 2147483399
+  z = langevin_rng_s1 - langevin_rng_s2
+  if (z < 1) z = z + 2147483562
+  langevin_rand = dble(z)*4.656613057391769d-10
+end function langevin_rand
+
+
+real(8) function langevin_gauss()
+!!  Standard normal deviate (Box-Muller, both values used) from the Langevin stream.
+  real(8) :: r, phi
+
+  if (langevin_have_spare) then
+    langevin_have_spare = .false.
+    langevin_gauss = langevin_spare
+    return
+  end if
+  r = sqrt(-2.0d0*log(langevin_rand()))
+  phi = 2.0d0*pi*langevin_rand()
+  langevin_gauss = r*cos(phi)
+  langevin_spare = r*sin(phi)
+  langevin_have_spare = .true.
+end function langevin_gauss
+
+
+subroutine langevin_seed_stream(seed)
+!!  Start the Langevin random stream from an integer seed.
+  integer, intent(in) :: seed
+  integer :: i
+  real(8) :: discard
+
+  langevin_rng_s1 = abs(mod(seed, 2147483562)) + 1
+  langevin_rng_s2 = 521288629
+  langevin_have_spare = .false.
+  do i = 1, 20
+    discard = langevin_rand()
+  end do
+end subroutine langevin_seed_stream
 
 
 logical function gcmc_in_region(iw)
