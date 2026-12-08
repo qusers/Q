@@ -2050,7 +2050,6 @@ C            CM           CM           CT                  1.1      180.0
 C            CM           CS           CT                  1.1      180.0
 C            CS           CS           CT                  1.1      180.0
 C            N            CT           H                   1.1      180.0
-C            N            CT           O                   1.1      180.0
 C            N            CX           H                   1.1      180.0
 C            Nstar        C4           CT                  1.0      180.0
 C            Nstar        CM           CT                  1.0      180.0
