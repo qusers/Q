@@ -59,7 +59,8 @@ void CpuBondedForce::calc_bonds(Context& ctx) {
     for (int i = 0; i < data_.bond.n; i++) {
         const int ai = ids[i].i, aj = ids[i].j;
         const int s = states[i];
-        const double weight = s < 0 ? 1.0 : lambdas[s];
+        const double switch_ln = params[i].switch_ln;
+        const double weight = s < 0 ? 1.0 : bond_switch_weight(switch_ln, lambdas[s]);
 
         const double dx = coords[aj].x - coords[ai].x;  // i -> j
         const double dy = coords[aj].y - coords[ai].y;
@@ -85,7 +86,18 @@ void CpuBondedForce::calc_bonds(Context& ctx) {
         add_force(dvelocities[aj].y, fy);
         add_force(dvelocities[aj].z, fz);
 
-        add_energy(e[eslot[i]], v);
+        if (switch_ln != 0.0) {
+            add_energy(e[eslot[i]], weight * v);
+            if (ctx.energy_step) {
+                const foreign_targets_t& foreign = ctx.foreign_targets;
+                for (int k = 0; k < foreign.n; k++) {
+                    const double diff = bond_switch_weight(switch_ln, foreign.weight[k][s]) - weight;
+                    if (diff != 0) add_energy(e[EnergyBuffer::foreign_index(ctx.n_lambdas(), k)], diff * v);
+                }
+            }
+        } else {
+            add_energy(e[eslot[i]], v);
+        }
     }
 }
 

@@ -138,11 +138,19 @@ void BondedForce::build_bonds(Context& ctx, const ParseResult& parsed, const Con
 
         int s = i / nq;
 
-        const auto& c = parsed.q_cbonds.at(bond.code);
+        cbond_t c = parsed.q_cbonds.at(bond.code);
+
+        bool only_here = parsed.bond_switch_kmin > 0.0 && nstates > 1;
+        for (int other = 0; other < nstates && only_here; other++) {
+            if (other != s && parsed.q_bonds[other * nq + i % nq].code != 0) only_here = false;
+        }
+        const double k = c.is_morse ? 2.0 * c.D * c.a * c.a : c.kb;
+        if (only_here && k > parsed.bond_switch_kmin) c.switch_ln = std::log(parsed.bond_switch_kmin / k);
+
         ids.push_back({bond.ai - 1, bond.aj - 1});
         params.push_back(c);
         state.push_back(s);
-        eslot.push_back(q_energy_slot(s, EQ_BOND_BOND));
+        eslot.push_back(c.switch_ln != 0.0 ? static_cast<int>(E_BOND_P_BOND) : q_energy_slot(s, EQ_BOND_BOND));
     }
 
     data_.bond.n = static_cast<int>(ids.size());

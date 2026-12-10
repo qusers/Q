@@ -328,6 +328,7 @@ struct InpParser::TopData {
 struct InpParser::FepData {
     int states = 0;
     bool softcore_use_max_potential = false;
+    double bond_switch_kmin = 0.0;
     softcore_params_t softcore;
     std::vector<std::string> q_atoms;
     std::vector<std::vector<std::string>> q_atypes;
@@ -809,6 +810,10 @@ void InpParser::ensure_fep() {
         std::vector<std::string> f = split_ws(strip_comment(raw));
         if (f.size() >= 2 && f[0] == "states") fep_->states = parse_int(f[1]);
         if (f.size() >= 2 && f[0] == "softcore_use_max_potential") fep_->softcore_use_max_potential = is_on_token(f[1]);
+        if (f.size() >= 2 && f[0] == "bond_switch_kmin") {
+            fep_->bond_switch_kmin = parse_double(f[1]);
+            if (fep_->bond_switch_kmin < 0.0) throw parse_error("[FEP]: bond_switch_kmin must not be negative.");
+        }
         if (f.size() >= 2 && f[0] == "softcore_method") {
             std::string method = f[1];
             for (char& c : method) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -2074,6 +2079,7 @@ void InpParser::parse_q_shakes() {
 void InpParser::parse_q_softcores() {
     ensure_fep();
     result.softcore_use_max_potential = fep_->softcore_use_max_potential;
+    result.bond_switch_kmin = fep_->bond_switch_kmin;
     int n_lambdas = static_cast<int>(result.lambdas.size());
     size_t total = 0;
     for (const auto& state : fep_->q_softcores) total += state.size();

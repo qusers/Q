@@ -96,6 +96,7 @@ struct cbond_t {
     double D = 0.0;
     double a = 0.0;
     bool is_morse = false;
+    double switch_ln = 0.0;  // ln(k_min / k); 0 = ordinary bond
 };
 
 struct angle_t {
