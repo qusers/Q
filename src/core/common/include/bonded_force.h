@@ -144,6 +144,13 @@ HD inline dparam2_t calc_harmonic_bond(const double k, const double r, const dou
     return {v, dv};
 }
 
+HD inline double bond_switch_weight(const double switch_ln, const double lambda) {
+    if (switch_ln == 0.0) return lambda;
+    if (lambda <= 0.0) return 0;
+    if (lambda >= 1.0) return 1;
+    return exp((1.0 - lambda) * switch_ln);
+}
+
 HD inline dparam2_t calc_bond(const cbond_t& param, const double r) {
     if (!param.is_morse) {
         return calc_harmonic_bond(param.kb, r, param.b0);

@@ -102,6 +102,7 @@ class ParseResult {
     std::vector<q_shake_t> q_shakes;
     std::vector<q_softcore_t> q_softcores;
     bool softcore_use_max_potential = false;
+    double bond_switch_kmin = 0.0;
     softcore_params_t softcore;
 };
 

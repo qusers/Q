@@ -74,17 +74,28 @@ __device__ void compute_special_pair(int i, const special_pair_term_t* terms, co
     }
 }
 
-__device__ void compute_bond(int i, const bond_idx_t* ids, const cbond_t* params, const int* eslot, const int* states, const double* lambdas, const coord_t* coords, dvel_t* dvel, energy_accum_t* e_bond, bool energy_step) {
+__device__ void compute_bond(int i, const bond_idx_t* ids, const cbond_t* params, const int* eslot, const int* states, const foreign_targets_t& foreign, int n_states, const double* lambdas, const coord_t* coords, dvel_t* dvel, energy_accum_t* e_bond, bool energy_step) {
     const int ai = ids[i].i, aj = ids[i].j;
     const int s = states[i];
-    const double weight = s < 0 ? 1.0 : lambdas[s];
+    const double switch_ln = params[i].switch_ln;
+    const double weight = s < 0 ? 1.0 : bond_switch_weight(switch_ln, lambdas[s]);
 
     coord_t d = coords[aj] - coords[ai];
     const double r = norm(d);
     auto [v, dv] = calc_bond(params[i], r);
     const double ampl = dv / r * weight;
 
-    if (energy_step) atomic_add_energy(&e_bond[eslot[i]], v);
+    if (energy_step) {
+        if (switch_ln != 0.0) {
+            atomic_add_energy(&e_bond[eslot[i]], weight * v);
+            for (int k = 0; k < foreign.n; k++) {
+                const double diff = bond_switch_weight(switch_ln, foreign.weight[k][s]) - weight;
+                if (diff != 0) atomic_add_energy(&e_bond[EnergyBuffer::foreign_index(n_states, k)], diff * v);
+            }
+        } else {
+            atomic_add_energy(&e_bond[eslot[i]], v);
+        }
+    }
     atomic_add_force(&dvel[ai].x, -ampl * d.x);
     atomic_add_force(&dvel[ai].y, -ampl * d.y);
     atomic_add_force(&dvel[ai].z, -ampl * d.z);
@@ -334,7 +345,7 @@ __global__ void bonded_kernel(
     energy_accum_t* e) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
     if (tid < n_bond) {
-        compute_bond(tid, bond_ids, bond_p, bond_es, bond_state, lambdas, coords, dvel, e, energy_step);
+        compute_bond(tid, bond_ids, bond_p, bond_es, bond_state, foreign, n_states, lambdas, coords, dvel, e, energy_step);
         return;
     }
     tid -= n_bond;
