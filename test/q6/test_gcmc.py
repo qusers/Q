@@ -477,6 +477,27 @@ def test_ghost_waters_do_not_change_the_dynamics(water_system, tmp_path):
     assert states.count(0) == POOL and states[-POOL:] == [0] * POOL
 
 
+def test_langevin_leaves_the_ghosts_at_rest(water_system, tmp_path):
+    """[MD] thermostat langevin must not kick the parked ghosts.
+
+    Ghosts are out of SETTLE; random kicks would let them drift and lose their
+    geometry, and every insertion would then place a distorted water.
+    """
+    pooled = _pooled_run_dir(water_system, tmp_path)
+    log = _run_qdyn(pooled, _water_input(steps=100, md="thermostat                langevin",
+                                         gcmc=_gcmc_block(0.0, moves=0)))
+    assert "Langevin thermostat on every atom" in log
+    start, final = _read_records(pooled / "relax.re"), _read_records(pooled / "final.re")
+    (nat3,) = struct.unpack_from("<i", final[0])
+    ghost = slice(nat3 - 9 * POOL, nat3)
+    x0 = struct.unpack_from(f"<{nat3}d", start[0], 4)
+    x1 = struct.unpack_from(f"<{nat3}d", final[0], 4)
+    v1 = struct.unpack_from(f"<{nat3}d", final[1], 4)
+    assert x1[ghost] == x0[ghost]
+    assert all(value == 0.0 for value in v1[ghost])
+    assert x1[: nat3 - 9 * POOL] != x0[: nat3 - 9 * POOL]
+
+
 # -----------------------------------------------------------------------------
 # moves on real water
 # -----------------------------------------------------------------------------
