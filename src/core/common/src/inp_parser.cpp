@@ -326,6 +326,7 @@ struct InpParser::TopData {
 };
 
 struct InpParser::FepData {
+    int offset = 0;
     int states = 0;
     bool softcore_use_max_potential = false;
     softcore_params_t softcore;
@@ -807,6 +808,10 @@ void InpParser::ensure_fep() {
     std::string raw;
     while (std::getline(first, raw)) {
         std::vector<std::string> f = split_ws(strip_comment(raw));
+        if (f.size() >= 2 && f[0] == "offset") fep_->offset = parse_int(f[1]);
+        if (!f.empty() && (f[0] == "offset_name" || f[0] == "offset_residue")) {
+            throw parse_error("[FEP]: " + f[0] + " is not supported; use offset with an atom number.");
+        }
         if (f.size() >= 2 && f[0] == "states") fep_->states = parse_int(f[1]);
         if (f.size() >= 2 && f[0] == "softcore_use_max_potential") fep_->softcore_use_max_potential = is_on_token(f[1]);
         if (f.size() >= 2 && f[0] == "softcore_method") {
@@ -823,6 +828,9 @@ void InpParser::ensure_fep() {
         if (f.size() >= 2 && f[0] == "gapsys_sigma_q") fep_->softcore.sigma_q = parse_double(f[1]);
     }
 
+    if (fep_->offset < 0 || fep_->offset >= parse_int(top_->natoms_solute)) {
+        throw parse_error("[FEP]: invalid topology atom number offset " + std::to_string(fep_->offset));
+    }
     if (fep_->states <= 0) {
         throw parse_error("[FEP]: states must be positive.");
     }
@@ -840,6 +848,9 @@ void InpParser::ensure_fep() {
     std::ifstream in(fep_file_.c_str());
     int block = 0;
     int atype_index = 0;
+
+    auto atom = [&](const std::string& s) { return std::to_string(parse_int(s) + fep_->offset); };
+
     while (std::getline(in, raw)) {
         std::string line = strip_comment(raw);
         if (line.empty()) continue;
@@ -940,7 +951,7 @@ void InpParser::ensure_fep() {
         if (f.empty()) continue;
         switch (block) {
             case 1:
-                if (f.size() >= 2) fep_->q_atoms.push_back(f[1]);
+                if (f.size() >= 2) fep_->q_atoms.push_back(atom(f[1]));
                 break;
             case 3:
                 for (int s = 0; s < fep_->states && static_cast<size_t>(s + 1) < f.size(); s++) fep_->q_charges[s].push_back(f[s + 1]);
@@ -973,7 +984,7 @@ void InpParser::ensure_fep() {
                     if (flag != "0" && flag != "1") {
                         throw parse_error("[excluded_pairs]: flags must be 0 or 1.");
                     }
-                    fep_->q_exclpairs[s].push_back(f[0] + " " + f[1] + " " + flag);
+                    fep_->q_exclpairs[s].push_back(atom(f[0]) + " " + atom(f[1]) + " " + flag);
                 }
                 break;
             case 8:
@@ -998,7 +1009,7 @@ void InpParser::ensure_fep() {
                 }
 
                 for (int s = 0; s < fep_->states; s++) {
-                    fep_->q_bonds[s].push_back(f[0] + " " + f[1] + " " + f[2 + s]);
+                    fep_->q_bonds[s].push_back(atom(f[0]) + " " + atom(f[1]) + " " + f[2 + s]);
                 }
                 break;
             case 14:
@@ -1018,7 +1029,7 @@ void InpParser::ensure_fep() {
                 }
 
                 for (int s = 0; s < fep_->states; s++) {
-                    fep_->q_angles[s].push_back(f[0] + " " + f[1] + " " + f[2] + " " + f[3 + s]);
+                    fep_->q_angles[s].push_back(atom(f[0]) + " " + atom(f[1]) + " " + atom(f[2]) + " " + f[3 + s]);
                 }
                 break;
             case 16:
@@ -1032,7 +1043,7 @@ void InpParser::ensure_fep() {
                     throw parse_error("[change_torsions]: expected four atom indices followed by one type code per state.");
                 }
                 for (int s = 0; s < fep_->states; s++) {
-                    fep_->q_torsions[s].push_back(f[0] + " " + f[1] + " " + f[2] + " " + f[3] + " " + f[4 + s]);
+                    fep_->q_torsions[s].push_back(atom(f[0]) + " " + atom(f[1]) + " " + atom(f[2]) + " " + atom(f[3]) + " " + f[4 + s]);
                 }
                 break;
             case 18:
@@ -1046,7 +1057,7 @@ void InpParser::ensure_fep() {
                     throw parse_error("[change_impropers]: expected four atom indices followed by one type code per state.");
                 }
                 for (int s = 0; s < fep_->states; s++) {
-                    fep_->q_impropers[s].push_back(f[0] + " " + f[1] + " " + f[2] + " " + f[3] + " " + f[4 + s]);
+                    fep_->q_impropers[s].push_back(atom(f[0]) + " " + atom(f[1]) + " " + atom(f[2]) + " " + atom(f[3]) + " " + f[4 + s]);
                 }
                 break;
             case 20:
@@ -1070,10 +1081,10 @@ void InpParser::ensure_fep() {
 
             case 23:
                 if (f.size() != static_cast<size_t>(2 + fep_->states)) {
-                    throw parse_error( "[shake_constraints]: expected two atom indices followed by one distance per state.");
+                    throw parse_error("[shake_constraints]: expected two atom indices followed by one distance per state.");
                 }
                 for (int s = 0; s < fep_->states; s++) {
-                    fep_->q_shakes[s].push_back(f[0] + " " + f[1] + " " + f[2 + s]);
+                    fep_->q_shakes[s].push_back(atom(f[0]) + " " + atom(f[1]) + " " + f[2 + s]);
                 }
                 break;
             case 24:
@@ -1520,7 +1531,13 @@ void InpParser::parse_q_atoms() {
                           " values, but the FEP file has " + std::to_string(fep_->states) + " states.");
     }
     result.q_atoms.resize(fep_->q_atoms.size());
-    for (size_t i = 0; i < fep_->q_atoms.size(); i++) result.q_atoms[i] = parse_int(fep_->q_atoms[i]) - 1;
+    for (size_t i = 0; i < fep_->q_atoms.size(); i++) {
+        result.q_atoms[i] = parse_int(fep_->q_atoms[i]) - 1;
+        const int a = parse_int(fep_->q_atoms[i]);
+        if (a < 1 || a > parse_int(top_->natoms_solute)) {
+            throw parse_error("[atoms]: topology atom number " + std::to_string(a) + " is outside the solute.");
+        }
+    }
 }
 
 void InpParser::parse_q_angcouples() {
