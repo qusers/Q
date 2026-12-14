@@ -155,6 +155,13 @@ class LigandParameters:
             cand = (perm[0], types[1], perm[1], perm[2])
             if cand in self.improper_prm:
                 return self.improper_prm[cand]
+        # qprep's first pass matches the four types in any order. Libraries converted from
+        # SMIRNOFF list each improper centre as three quadruplets with the central atom first
+        # and give one parameter line for the three.
+        wanted = sorted(types)
+        for key, value in self.improper_prm.items():
+            if sorted(key) == wanted:
+                return value
         raise KeyError(f"Missing improper parameters for types {types} in {self.name}.prm")
 
 
@@ -479,9 +486,20 @@ class HybridTopology:
         for t in enumerate_torsions(adj):
             h = tuple(to_h[x] for x in t)
             out["torsion"][canonical(h)] = (h, _norm_torsion(lig.torsion_param(*t)))
+        # A centre listed once is identified by its four atoms: the two ligands may list them
+        # in a different order and still share the term. A centre listed several times (the
+        # three torsions of a SMIRNOFF improper) is identified by the atom order too: Q
+        # evaluates each entry as the dihedral of its atoms in that order, so entries of the
+        # two ligands are the same term only if their order is the same. Otherwise each stays
+        # with its own state.
+        by_centre: dict[frozenset, list] = {}
         for imp in lig.impropers:
             h = tuple(to_h[x] for x in imp)
-            out["improper"][frozenset(h)] = (h, _round(lig.improper_param(*imp)))
+            by_centre.setdefault(frozenset(h), []).append((h, _round(lig.improper_param(*imp))))
+        for atom_set, entries in by_centre.items():
+            for entry in entries:
+                key = atom_set if len(entries) == 1 else (atom_set, entry[0])
+                out["improper"][key] = entry
         return out
 
     def _build_terms(self):
@@ -826,11 +844,18 @@ class HybridWriter:
                 blocks["torsion"].append(
                     f"{tnames(t.topology_atoms)}{fk:>10.4f}{mult_out:>6.1f}{phase:>10.1f}   1.0"
                 )
+        # qprep matches the four types of an improper in any order, so the entries of one
+        # centre share a parameter line. Four decimals: a third of a SMIRNOFF constant needs them.
+        written = set()
         for t in self.h.terms["improper"]:
             if t.changes:
                 continue
             fk, phase = t.p1
-            blocks["improper"].append(f"{tnames(t.atoms_s1)}{fk:>10.3f}{phase:>10.1f}")
+            type_set = tuple(sorted(types[x] for x in t.atoms_s1))
+            if type_set in written:
+                continue
+            written.add(type_set)
+            blocks["improper"].append(f"{tnames(t.atoms_s1)}{fk:>10.4f}{phase:>10.1f}")
         return blocks
 
     def write_merged_prm(self, ff_prm: str | Path, out_path: str | Path, header: str = "") -> None:

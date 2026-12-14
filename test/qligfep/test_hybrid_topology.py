@@ -100,7 +100,8 @@ def effective_terms(writer: HybridWriter):
     tprm = {}
     for p in map(str.split, blocks["torsion"]):
         tprm.setdefault(tuple(p[:4]), []).append((p[4], p[5], p[6]))
-    iprm = {tuple(p[:4]): (_r(p[4]), _r(p[5])) for p in map(str.split, blocks["improper"])}
+    # qprep matches the four improper types in any order
+    iprm = {tuple(sorted(p[:4])): (_r(p[4]), _r(p[5])) for p in map(str.split, blocks["improper"])}
 
     def look(table, atoms):
         t = tuple(types[a] for a in atoms)
@@ -114,9 +115,14 @@ def effective_terms(writer: HybridWriter):
         topo[("angle", (a[1], frozenset((a[0], a[2]))))] = look(aprm, a)
     for t in enumerate_torsions(adj):
         topo[("torsion", min(t, t[::-1]))] = _torsion_value(look(tprm, t))
+    # a centre listed several times (the three torsions of a SMIRNOFF improper) is one key
+    # that holds every entry
+    listed = {}
     for imp in impropers:
-        fk, ph = iprm[tuple(types[a] for a in imp)]
-        topo[("improper", frozenset(imp))] = _torsion_value([(fk, 2, ph)])
+        fk, ph = iprm[tuple(sorted(types[a] for a in imp))]
+        listed.setdefault(frozenset(imp), []).append((fk, 2, ph))
+    for atom_set, comps_ in listed.items():
+        topo[("improper", atom_set)] = _torsion_value(comps_)
 
     fep = _sections(writer.fep_bonded_sections(topo_offset=0))
     states = [dict(topo), dict(topo)]
@@ -170,9 +176,12 @@ def own_terms(lig, to_h):
         val = _torsion_value(comps)
         if val:
             out[("torsion", min(h, h[::-1]))] = val
+    listed = {}
     for imp in lig.impropers:
         fk, ph = lig.improper_param(*imp)
-        out[("improper", frozenset(to_h[x] for x in imp))] = _torsion_value([(fk, 2, ph)])
+        listed.setdefault(frozenset(to_h[x] for x in imp), []).append((fk, 2, ph))
+    for atom_set, comps in listed.items():
+        out[("improper", atom_set)] = _torsion_value(comps)
     return out
 
 
