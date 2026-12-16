@@ -342,5 +342,5 @@ void CpuRestraintForce::calc_restrwall(Context& ctx) {
         }
     }
     auto* energy = ctx.energy.host();
-    energy[EQ_RESTR_URESTR] += upres;
+    energy[E_RESTR_PRES] += upres;
 }

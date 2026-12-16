@@ -217,7 +217,7 @@ __device__ void compute_restrwall(int ir, const restrwall_t* recs, const bool* h
             ener = recs[ir].dMorse * (fexp * fexp - 2.0 * fexp);
             dv = -2.0 * recs[ir].dMorse * recs[ir].aMorse * (fexp - fexp * fexp) / b;
         }
-        if (energy_step) atomic_add_energy(&e[EQ_RESTR_URESTR], ener);  // NOTE: preserved from CPU (flat index)
+        if (energy_step) atomic_add_energy(&e[E_RESTR_PRES], ener);
         atomic_add_force(&dvel[i].x, dv * d.x);
         atomic_add_force(&dvel[i].y, dv * d.y);
         atomic_add_force(&dvel[i].z, dv * d.z);
