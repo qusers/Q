@@ -132,11 +132,11 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
     for system, sys_dir in zip(systems, sys_directories):
         for lig1, lig2, same_charge in lig_pairs:
 
-            # For cross-charge water edges, look up the protein leg's total charge
+            # For cross-charge water edges with ion_match, look up the protein leg's total charge
             # so counter-ions can match the protein system's charge
             protein_charge = None
             charge_change = same_charge is False  # explicit False, not None
-            if system == "water" and charge_change:
+            if system == "water" and charge_change and args.charge_method == "ion_match":
                 qprep_out = protein_dir / f"FEP_{lig1}_{lig2}" / "inputfiles" / "qprep.out"
                 if qprep_out.exists():
                     protein_charge = parse_qprep_total_charge(qprep_out)

@@ -192,24 +192,30 @@ def main(args: Optional[argparse.Namespace] = None, **kwargs) -> None:
         )
     overlapping_atoms = run.set_restraints(writedir, args.restraint_method, strict_check=True)
 
-    if run.neq:
-        logger.debug("Writing the non-equilibrium MD files")
-        file_list = run.write_MD_neq(inputdir, lig_size1, lig_size2, overlapping_atoms)
-        run.write_neq_runfile(inputdir, file_list)
-        logger.debug(f"Generated files: {file_list}")
-        logger.debug("Writing the submit files")
-        run.write_submitfile(writedir)
-        return
     # Build wall restraints for counter-ions or coalchemical waters (after qprep so top_p.pdb exists).
     wall_restraints_str = ""
     if run.n_counter_ions > 0:
         pdb_df = read_pdb_to_dataframe(Path(inputdir) / "top_p.pdb")
-        atom_range = residue_atom_serial_range(pdb_df, [run.ion_type, COUNTER_WATER_RESNAME])
+        wall_resnames = (
+            [COUNTER_WATER_RESNAME] if charge_method == "coalchemical_water" else [run.ion_type]
+        )
+        atom_range = residue_atom_serial_range(pdb_df, wall_resnames)
         if atom_range is not None:
             first_ion, last_ion = atom_range
             wall_radius = int(run.sphereradius) - 5
             wall_restraints_str = format_wall_restraints(first_ion, last_ion, wall_radius, force=1.0)
             logger.debug(f"Wall restraints for counter atoms: {first_ion}-{last_ion}, radius {wall_radius}")
+
+    if run.neq:
+        logger.debug("Writing the non-equilibrium MD files")
+        file_list = run.write_MD_neq(
+            inputdir, lig_size1, lig_size2, overlapping_atoms, wall_restraints=wall_restraints_str
+        )
+        run.write_neq_runfile(inputdir, file_list)
+        logger.debug(f"Generated files: {file_list}")
+        logger.debug("Writing the submit files")
+        run.write_submitfile(writedir)
+        return
 
     # Handling the correct offset here
     logger.debug("Writing the MD files")

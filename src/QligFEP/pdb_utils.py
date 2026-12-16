@@ -55,16 +55,16 @@ def rm_HOH_clash_NN(
         if ligand_only:
             target_arr = target_df.query(
                 "(~atom_name.str.match(@Hatom_protein_regex)) & "
-                r"(residue_name.isin(['LIG', 'LID']) & (~atom_name.str.contains(@Hatom_ligand_regex)))"
+                r"(residue_name.isin(['LIG', 'LID', 'CWT']) & (~atom_name.str.contains(@Hatom_ligand_regex)))"
             )[["x", "y", "z"]].values
         else:
             target_arr = target_df.query(
                 "(~atom_name.str.match(@Hatom_protein_regex)) | "
-                r"(residue_name.isin(['LIG', 'LID']) & (~atom_name.str.contains(@Hatom_ligand_regex)))"
+                r"(residue_name.isin(['LIG', 'LID', 'CWT']) & (~atom_name.str.contains(@Hatom_ligand_regex)))"
             )[["x", "y", "z"]].values
     else:
         if ligand_only:
-            target_arr = target_df.query(r"residue_name.isin(['LIG', 'LID'])")[["x", "y", "z"]].values
+            target_arr = target_df.query(r"residue_name.isin(['LIG', 'LID', 'CWT'])")[["x", "y", "z"]].values
         else:
             target_arr = target_df[["x", "y", "z"]].values
 

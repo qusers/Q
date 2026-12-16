@@ -390,8 +390,8 @@ def parse_arguments(program: str) -> argparse.Namespace:
             "Strategy for handling FEP edges that change the ligand net charge. "
             "'ion_match' (default) adds Cl-/Na+ counter-ions to the water leg so its total "
             "charge matches the protein leg. "
-            "'coalchemical_water' turns a real water in the water leg into a co-alchemical Na+/Cl- "
-            "(O <-> ion, H <-> DUM). "
+            "'coalchemical_water' turns a real water into a co-alchemical Na+/Cl- "
+            "(O <-> ion, H <-> DUM) in both legs to conserve net charge across endpoints. "
             "'none' disables all neutralization (raw ddG retains the Born artifact)."
         ),
     )

@@ -594,11 +594,12 @@ class QligFEP:
         self.charge_lig1 = round(lig_a.charge)
         self.charge_lig2 = round(lig_b.charge)
         self.same_charge = self.charge_lig1 == self.charge_lig2
-        if not self.same_charge and self.charge_method != "none":
+        if not self.same_charge and self.charge_method not in ("none", "coalchemical_water"):
             raise NotImplementedError(
                 f"Hybrid topologies do not support charge-changing edges with charge_method="
                 f"{self.charge_method!r} yet ({self.lig1}: {self.charge_lig1:+d}, {self.lig2}: "
-                f"{self.charge_lig2:+d}). Use the dual topology, or --charge-method none."
+                f"{self.charge_lig2:+d}). Use --charge-method coalchemical_water, --charge-method none, "
+                f"or the dual topology."
             )
         sdfs = [root / f"{lig}.sdf" for lig in (self.lig1, self.lig2)]
         missing = [str(p) for p in sdfs if not p.exists()]
@@ -1050,7 +1051,7 @@ class QligFEP:
         if len(cwt_df) == 0:
             raise ValueError(
                 f"No {COUNTER_WATER_RESNAME} residues found in top_p.pdb after qprep. "
-                "Check that cwt.lib is loaded in qprep.inp."
+                f"Check that {COUNTER_WATER_RESNAME} is defined in the force-field .lib loaded in qprep.inp."
             )
         cwt_resseqs = sorted(cwt_df["residue_seq_number"].unique())
         if len(cwt_resseqs) != len(self.counter_water_atoms):
@@ -1608,7 +1609,15 @@ class QligFEP:
         return file_list1, file_list2, file_list3
 
     def _write_endpoint_file(
-        self, file_out, lambda1, lambda2, steps, distance_restraints, sequence_restraints, lambda_scaling=None
+        self,
+        file_out,
+        lambda1,
+        lambda2,
+        steps,
+        distance_restraints,
+        sequence_restraints,
+        lambda_scaling=None,
+        wall_restraints="",
     ):
         """Write a single non-equilibrium endpoint MD input file via render_md_input.
 
@@ -1629,19 +1638,28 @@ class QligFEP:
             restart_file="RESTARTFILE",
             distance_restraints=distance_restraints,
             sequence_restraints=sequence_restraints,
+            wall_restraints=wall_restraints,
             lambda_scaling=lambda_scaling,
         )
         Path(file_out).write_text(content)
 
-    def write_MD_neq(self, writedir, lig_size1, lig_size2, overlapping_atoms):
+    def write_MD_neq(self, writedir, lig_size1, lig_size2, overlapping_atoms, wall_restraints: str = ""):
         """Write the non-equilibrium input files: eq1-5 (equilibration), relax_{0,1}
         (one-time endpoint relaxation), eq6_{0,1} (endpoint equilibration spacing) and
         neq_{0,1} (lambda switching). State 0 starts at lambda 0.0->1.0 and state 1 at
         1.0->0.0; the run script relaxes each endpoint once, then chains the restarts and
         repeats the switches per replicate. Returns the list of written file names.
         """
+        cw_restraint = self._format_counter_water_restraint()
         file_list = self._write_equilibration_files(
-            writedir, lig_size1, lig_size2, overlapping_atoms, "0.500", "0.500"
+            writedir,
+            lig_size1,
+            lig_size2,
+            overlapping_atoms,
+            "0.500",
+            "0.500",
+            cw_restraint=cw_restraint,
+            wall_restraints=wall_restraints,
         )
 
         dr_str = format_distance_restraints([(a, b) for a, b in overlapping_atoms], force=self.dr_force)
@@ -1651,15 +1669,29 @@ class QligFEP:
             )
         else:  # protein
             seq_str = ""
+        if cw_restraint:
+            seq_str = f"{seq_str}\n{cw_restraint}" if seq_str else cw_restraint
 
         lambda_scaling = f"scaling_parameter          {self.neq_schedule}\nL_sigmoid        {self.neq_L}"
         endpoint_lambdas = {"0": ("0.000", "1.000"), "1": ("1.000", "0.000")}
         for state, (lambda1, lambda2) in endpoint_lambdas.items():
             self._write_endpoint_file(
-                writedir + f"/relax_{state}.inp", lambda1, lambda2, self.neq_relax_steps, dr_str, seq_str
+                writedir + f"/relax_{state}.inp",
+                lambda1,
+                lambda2,
+                self.neq_relax_steps,
+                dr_str,
+                seq_str,
+                wall_restraints=wall_restraints,
             )
             self._write_endpoint_file(
-                writedir + f"/eq6_{state}.inp", lambda1, lambda2, self.neq_eq_steps, dr_str, seq_str
+                writedir + f"/eq6_{state}.inp",
+                lambda1,
+                lambda2,
+                self.neq_eq_steps,
+                dr_str,
+                seq_str,
+                wall_restraints=wall_restraints,
             )
             self._write_endpoint_file(
                 writedir + f"/neq_{state}.inp",
@@ -1669,6 +1701,7 @@ class QligFEP:
                 dr_str,
                 seq_str,
                 lambda_scaling,
+                wall_restraints=wall_restraints,
             )
             file_list += [f"relax_{state}.inp", f"eq6_{state}.inp", f"neq_{state}.inp"]
         return file_list
@@ -1969,7 +2002,7 @@ class QligFEP:
             pdb_path: Path to the (filtered) merged PDB file
         """
         pdb_df = read_pdb_to_dataframe(pdb_path)
-        protein_atoms = pdb_df[~pdb_df["residue_name"].isin(["HOH", "LIG", "LID"])]
+        protein_atoms = pdb_df[~pdb_df["residue_name"].isin(["HOH", "LIG", "LID", COUNTER_WATER_RESNAME])]
         if not protein_atoms.empty:
             self.atomoffset = int(protein_atoms["atom_serial_number"].max())
             self.residueoffset = int(protein_atoms["residue_seq_number"].max())
