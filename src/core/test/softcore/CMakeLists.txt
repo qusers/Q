@@ -10,6 +10,12 @@ target_include_directories(gapsys_pair_test
     "${PROJECT_SOURCE_DIR}/cpu/include"
 )
 
+target_link_libraries(gapsys_pair_test PRIVATE ${QGPU_GPU_RUNTIME})
+
+if(QGPU_BACKEND STREQUAL "hip")
+  target_compile_definitions(gapsys_pair_test PRIVATE QGPU_BACKEND_HIP)
+endif()
+
 # Test the precision the core is built with.
 if(QDYN_SPFP)
   target_compile_definitions(gapsys_pair_test PRIVATE QDYN_SPFP)

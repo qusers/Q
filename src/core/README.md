@@ -21,7 +21,7 @@ Input settings and their defaults follow Fortran Q6 (`src/q6/md.f90`).
 
 ## Requirements
 
-- CUDA Toolkit (`nvcc`) and an NVIDIA GPU
+- CUDA Toolkit (`nvcc`) and an NVIDIA GPU, or ROCm (HIP) and an AMD GPU
 - A C++17 compiler
 - CMake 3.24 or newer, and GNU Make
 - For the Python package: Python 3.10 or newer. pip installs the remaining build tools.
@@ -53,10 +53,32 @@ cmake -S src/core -B src/core/build_spfp -DCMAKE_CUDA_ARCHITECTURES=89 -DQDYN_SP
 cmake --build src/core/build_spfp --target qdyn --parallel
 ```
 
+### AMD GPUs (HIP)
+
+`-DQGPU_BACKEND=hip` compiles the same sources with ROCm's clang. The commands below are for LUMI (ROCm 6.3.4, MI250X); adjust `ROCM_PATH` elsewhere.
+
+```bash
+export ROCM_PATH=/opt/rocm-6.3.4
+```
+
+```bash
+cmake -S src/core -B src/core/build_hip -DQGPU_BACKEND=hip -DCMAKE_HIP_ARCHITECTURES=gfx90a -DCMAKE_PREFIX_PATH=$ROCM_PATH -DCMAKE_CXX_COMPILER=$ROCM_PATH/lib/llvm/bin/clang++ -DCMAKE_HIP_COMPILER=$ROCM_PATH/lib/llvm/bin/clang++
+```
+
+```bash
+cmake --build src/core/build_hip --target qdyn --parallel 8
+```
+
+- The architecture must be given because login nodes have no GPU to detect.
+- An AMD wavefront has 64 lanes, while the kernels work on warps of 32. `cuda/include/cuda_warp.cuh` wraps the warp shuffles and votes so that each half of a wavefront acts as one warp; use it instead of the raw `__shfl_*_sync` / `__any_sync` intrinsics.
+- CUDA runtime calls are mapped to HIP in `common/include/gpu_runtime_compat.h`. A new `cuda*` call must be added there.
+
 ### Options
 
 | Option | Default | Meaning |
 |---|---|---|
+| `QGPU_BACKEND` | `cuda` | `cuda` for NVIDIA, `hip` for AMD |
+| `CMAKE_HIP_ARCHITECTURES` | `gfx90a` | HIP builds only. GPU architecture: `gfx90a` MI250X |
 | `CMAKE_CUDA_ARCHITECTURES` | `89` | GPU architecture: `89` RTX 40-series, `86` RTX 30-series, `80` A100, `90` H100 |
 | `QDYN_SPFP` | `OFF` | `ON`: single-precision forces with fixed-point accumulation; `OFF`: double precision |
 | `QDYN_BUILD_TESTS` | `ON` | Build the CTest targets in `test/` |
@@ -84,7 +106,9 @@ cd src/core/python && CMAKE_BUILD_PARALLEL_LEVEL=16 python -m pip install .
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `QGPU_BACKEND` | `cuda` | `hip` builds for AMD GPUs (not tested yet for the Python package) |
 | `QGPU_CUDA_ARCH` | `89` | GPU architecture, as `CMAKE_CUDA_ARCHITECTURES` above |
+| `QGPU_HIP_ARCH` | `gfx90a` | GPU architecture for `QGPU_BACKEND=hip` |
 | `QGPU_PRECISIONS` | `double,spfp` | Which modules to build. `double` alone halves the build time. |
 | `CMAKE_BUILD_PARALLEL_LEVEL` | `4` | Parallel compile jobs |
 

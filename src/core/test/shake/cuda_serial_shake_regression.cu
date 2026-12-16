@@ -14,7 +14,7 @@
 // guarantee that, and the "coupled_ready_skip" case checks that this
 // behavior is kept.
 
-#include <cuda_runtime.h>
+#include "gpu_runtime_compat.h"
 
 #include <algorithm>
 #include <cmath>

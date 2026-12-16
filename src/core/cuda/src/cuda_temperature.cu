@@ -1,6 +1,7 @@
 #include "constants.h"
 #include "cuda_force_accumulation.cuh"
 #include "cuda_temperature.cuh"
+#include "cuda_warp.cuh"
 #include "md_types.h"
 
 namespace {
@@ -35,10 +36,9 @@ __global__ void calc_temperature_kernel(int n_atoms, int n_atoms_solute, const d
 
     // Sum over the warp, then one atomic add per slot and warp instead of two per atom. The sums are
     // integers, so the totals do not depend on the order.
-    const unsigned mask = 0xffffffffu;
     for (int offset = 16; offset > 0; offset >>= 1) {
         for (int b = 0; b < 4; ++b) {
-            bin[b] += __shfl_down_sync(mask, bin[b], offset);
+            bin[b] += warp32::shfl_down(bin[b], offset);
         }
     }
     if ((threadIdx.x & 31) != 0) return;

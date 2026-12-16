@@ -1,3 +1,8 @@
+qgpu_set_gpu_language(
+  cuda_serial_shake_regression.cu
+  ${PROJECT_SOURCE_DIR}/cuda/src/cuda_serial_shake.cu
+)
+
 add_executable(cuda_serial_shake_regression
   cuda_serial_shake_regression.cu
   ${PROJECT_SOURCE_DIR}/cuda/src/cuda_serial_shake.cu
@@ -15,9 +20,17 @@ target_include_directories(cuda_serial_shake_regression
 target_compile_options(cuda_serial_shake_regression
   PRIVATE
     $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>
-    $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:CUDA>>:-O3>
+    $<$<COMPILE_LANGUAGE:HIP>:-ffp-contract=off>
+    $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:CUDA,HIP>>:-O3>
     $<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CUDA>>:-G;-g>
+    $<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:HIP>>:-g>
 )
+
+target_link_libraries(cuda_serial_shake_regression PRIVATE ${QGPU_GPU_RUNTIME})
+
+if(QGPU_BACKEND STREQUAL "hip")
+  target_compile_definitions(cuda_serial_shake_regression PRIVATE QGPU_BACKEND_HIP)
+endif()
 
 set_target_properties(cuda_serial_shake_regression PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
 

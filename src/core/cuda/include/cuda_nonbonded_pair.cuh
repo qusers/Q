@@ -1,5 +1,6 @@
 #pragma once
 #include "cuda_force_accumulation.cuh"
+#include "cuda_warp.cuh"
 #include "nonbonded_force.h"
 
 namespace {
@@ -54,21 +55,20 @@ __device__ void compute_pair(
 }
 
 __device__ void shuffle(int& atom, real_t& atom_charge, vdw_atom_param_t& atom_vdw, real_t& atom_lambda, real_t3& atom_force, real_t3& atom_coord) {
-    constexpr unsigned FULL_MASK = 0xFFFFFFFF;
     int src = ((threadIdx.x & 31) + 1) & 31;
-    atom = __shfl_sync(FULL_MASK, atom, src);
-    atom_charge = __shfl_sync(FULL_MASK, atom_charge, src);
+    atom = warp32::shfl(atom, src);
+    atom_charge = warp32::shfl(atom_charge, src);
 
-    atom_vdw.aii_normal = __shfl_sync(FULL_MASK, atom_vdw.aii_normal, src);
-    atom_vdw.bii_normal = __shfl_sync(FULL_MASK, atom_vdw.bii_normal, src);
+    atom_vdw.aii_normal = warp32::shfl(atom_vdw.aii_normal, src);
+    atom_vdw.bii_normal = warp32::shfl(atom_vdw.bii_normal, src);
 
-    atom_lambda = __shfl_sync(FULL_MASK, atom_lambda, src);
-    atom_force.x = __shfl_sync(FULL_MASK, atom_force.x, src);
-    atom_force.y = __shfl_sync(FULL_MASK, atom_force.y, src);
-    atom_force.z = __shfl_sync(FULL_MASK, atom_force.z, src);
-    atom_coord.x = __shfl_sync(FULL_MASK, atom_coord.x, src);
-    atom_coord.y = __shfl_sync(FULL_MASK, atom_coord.y, src);
-    atom_coord.z = __shfl_sync(FULL_MASK, atom_coord.z, src);
+    atom_lambda = warp32::shfl(atom_lambda, src);
+    atom_force.x = warp32::shfl(atom_force.x, src);
+    atom_force.y = warp32::shfl(atom_force.y, src);
+    atom_force.z = warp32::shfl(atom_force.z, src);
+    atom_coord.x = warp32::shfl(atom_coord.x, src);
+    atom_coord.y = warp32::shfl(atom_coord.y, src);
+    atom_coord.z = warp32::shfl(atom_coord.z, src);
 }
 
 __device__ void nonbonded_force_calculation(
@@ -154,10 +154,9 @@ __device__ void nonbonded_force_calculation(
     // Energies of this step are not used (the whole warp takes the same branch).
     if (!energy_step) return;
 
-    const unsigned mask = 0xffffffffu;
     for (int offset = 16; offset > 0; offset >>= 1) {
-        local_e_coul += __shfl_down_sync(mask, local_e_coul, offset);
-        local_e_vdw += __shfl_down_sync(mask, local_e_vdw, offset);
+        local_e_coul += warp32::shfl_down(local_e_coul, offset);
+        local_e_vdw += warp32::shfl_down(local_e_vdw, offset);
     }
 
     if (lane == 0) {

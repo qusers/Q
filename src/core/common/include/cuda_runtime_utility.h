@@ -1,12 +1,11 @@
 #pragma once
 
-#include <cuda_runtime.h>
-
 #include <cstdio>
 #include <cstdlib>
 
+#include "gpu_runtime_compat.h"
 #include "qgpu_error.h"
-#ifdef __CUDACC__
+#ifdef QGPU_GPU_COMPILER
 #define HD __host__ __device__
 
 #else

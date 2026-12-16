@@ -2,6 +2,7 @@
 #include "cuda_lrf_force.cuh"
 #include "cuda_nonbonded_pair.cuh"
 #include "cuda_softcore_pairs.cuh"
+#include "cuda_warp.cuh"
 #include "geometry.h"
 #include "qgpu_error.h"
 
@@ -200,7 +201,6 @@ __global__ void build_exact_cluster_tiles_kernel(
     int* q_tile_map,  // nullptr without soft-core
     int q_cluster_begin,
     int q_cluster_end) {
-    constexpr unsigned FULL_MASK = 0xffffffffu;
     constexpr uint8_t Q = static_cast<uint8_t>(AtomCategory::Q);
 
     const int lane = threadIdx.x & 31;
@@ -274,7 +274,7 @@ __global__ void build_exact_cluster_tiles_kernel(
     }
 
     // Test activity after removing exclusions.
-    if (!__any_sync(FULL_MASK, pair_mask != 0)) {
+    if (!warp32::any(pair_mask != 0)) {
         return;
     }
 
@@ -291,7 +291,7 @@ __global__ void build_exact_cluster_tiles_kernel(
         }
     }
 
-    output_index = __shfl_sync(FULL_MASK, output_index, 0);
+    output_index = warp32::shfl(output_index, 0);
 
     if (output_index < max_exact_tiles) {
         const size_t mask_index = static_cast<size_t>(output_index) * 32 + lane;
@@ -747,12 +747,10 @@ __global__ void compute_lrf_centers_kernel(
         sum_z += static_cast<double>(cz[slot]);
     }
 
-    constexpr unsigned MASK = 0xffffffffu;
-
     for (int offset = 16; offset > 0; offset >>= 1) {
-        sum_x += __shfl_down_sync(MASK, sum_x, offset);
-        sum_y += __shfl_down_sync(MASK, sum_y, offset);
-        sum_z += __shfl_down_sync(MASK, sum_z, offset);
+        sum_x += warp32::shfl_down(sum_x, offset);
+        sum_y += warp32::shfl_down(sum_y, offset);
+        sum_z += warp32::shfl_down(sum_z, offset);
     }
 
     if (lane == 0) {
@@ -787,8 +785,6 @@ __global__ void build_lrf_coefficients_dense_kernel(
 
     LrfCoefficients* __restrict__ coefficients) {
     constexpr int WARPS_PER_BLOCK = LRF_COEFFICIENT_THREADS / 32;
-
-    constexpr unsigned FULL_MASK = 0xffffffffu;
 
     /*
      * Exactly one block processes one target range.
@@ -987,7 +983,7 @@ __global__ void build_lrf_coefficients_dense_kernel(
     for (int component = 0; component < LRF_UNIQUE_COMPONENTS; ++component) {
 #pragma unroll
         for (int offset = 16; offset > 0; offset >>= 1) {
-            sums[component] += __shfl_down_sync(FULL_MASK, sums[component], offset);
+            sums[component] += warp32::shfl_down(sums[component], offset);
         }
     }
 
@@ -1012,7 +1008,7 @@ __global__ void build_lrf_coefficients_dense_kernel(
 
 #pragma unroll
             for (int offset = 16; offset > 0; offset >>= 1) {
-                value += __shfl_down_sync(FULL_MASK, value, offset);
+                value += warp32::shfl_down(value, offset);
             }
 
             if (lane == 0) {

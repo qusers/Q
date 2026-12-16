@@ -58,7 +58,9 @@ __global__ void nonbonded_kernel(
     const size_t row = static_cast<size_t>(tile) * 32 + lane;
     const uint32_t active_mask = pair_masks[row];
 
-    auto [tile_x, tile_y] = get_tile_idx(block_num, tile);
+    const int2 tile_xy = get_tile_idx(block_num, tile);
+    const int tile_x = tile_xy.x;
+    const int tile_y = tile_xy.y;
 
     const int base_x = tile_x << 5;
     const int base_y = tile_y << 5;
