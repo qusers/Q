@@ -124,9 +124,9 @@ def run_one_replicate(inputs, windows, device, precision, seed, out, settle_cycl
 
     log.info("== 1. heating the two end states")
     start = engine.get_state()
-    end0 = equilibrate(engine, config, (1.0, 0.0), out / "end0.re")
+    end0 = equilibrate(engine, config, (1.0, 0.0), out / "end0.re", fep_file=inputs.fep)
     engine.set_state(start)
-    end1 = equilibrate(engine, config, (0.0, 1.0), out / "end1.re")
+    end1 = equilibrate(engine, config, (0.0, 1.0), out / "end1.re", fep_file=inputs.fep)
 
     if acceptance is None:
         log.info("== 2. finding %d windows", windows)
