@@ -38,7 +38,7 @@ __device__ void compute_restrseq(int s, const restrseq_t* recs,
 
     if (recs[s].to_center == 1) {
         int n_ctr = 0;
-        for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++)
+        for (int i = recs[s].ai - 1; i < recs[s].aj; i++)
             if (heavy[i] || recs[s].ih) {
                 n_ctr++;
                 d = d + coords[i] - coords_init[i];
@@ -46,7 +46,7 @@ __device__ void compute_restrseq(int s, const restrseq_t* recs,
         if (n_ctr > 0) {
             d = d * (1.0 / static_cast<double>(n_ctr));
             if (energy_step) atomic_add_energy(&e[E_RESTR_PRES], 0.5 * k * norm2(d));
-            for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++)
+            for (int i = recs[s].ai - 1; i < recs[s].aj; i++)
                 if (heavy[i] || recs[s].ih) {
                     const double tmp = masses[i] / CARBON_MASS;
                     atomic_add_force(&dvel[i].x, k * d.x * tmp);
@@ -56,7 +56,7 @@ __device__ void compute_restrseq(int s, const restrseq_t* recs,
         }
     } else if (recs[s].to_center == 2) {
         double totmass = 0;
-        for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++)
+        for (int i = recs[s].ai - 1; i < recs[s].aj; i++)
             if (heavy[i] || recs[s].ih) {
                 const double mass = masses[i];
                 totmass += mass;
@@ -65,7 +65,7 @@ __device__ void compute_restrseq(int s, const restrseq_t* recs,
         if (totmass > 0) {
             d = d * (1.0 / totmass);
             if (energy_step) atomic_add_energy(&e[E_RESTR_PRES], 0.5 * k * norm2(d));
-            for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++)
+            for (int i = recs[s].ai - 1; i < recs[s].aj; i++)
                 if (heavy[i] || recs[s].ih) {
                     atomic_add_force(&dvel[i].x, k * d.x);
                     atomic_add_force(&dvel[i].y, k * d.y);
@@ -73,7 +73,7 @@ __device__ void compute_restrseq(int s, const restrseq_t* recs,
                 }
         }
     } else {
-        for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++)
+        for (int i = recs[s].ai - 1; i < recs[s].aj; i++)
             if (heavy[i] || recs[s].ih) {
                 d = coords[i] - coords_init[i];
                 if (energy_step) atomic_add_energy(&e[E_RESTR_PRES], 0.5 * k * norm2(d));
@@ -203,7 +203,7 @@ __device__ void compute_restrwall(int ir, const restrwall_t* recs, const bool* h
                                   const coord_t* coords, coord_t solvent_center,
                                   dvel_t* dvel, energy_accum_t* e, bool energy_step) {
     const double k = recs[ir].k;
-    for (int i = recs[ir].ai - 1; i < recs[ir].aj - 1; i++) {
+    for (int i = recs[ir].ai - 1; i < recs[ir].aj; i++) {
         if (!(heavy[i] || recs[ir].ih)) continue;
         coord_t d = coords[i] - solvent_center;
         const double b = norm(d);

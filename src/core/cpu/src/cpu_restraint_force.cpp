@@ -62,7 +62,7 @@ void CpuRestraintForce::calc_restrseq(Context& ctx) {
         double totmass = 0;
 
         if (recs[s].to_center == 1) {
-            for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++) {
+            for (int i = recs[s].ai - 1; i < recs[s].aj; i++) {
                 if (heavy[i] || recs[s].ih)  // heavy or include H
                 {
                     n_ctr++;
@@ -77,7 +77,7 @@ void CpuRestraintForce::calc_restrseq(Context& ctx) {
                 const double ener = 0.5 * k * r2;
                 add_energy(upres, ener);
 
-                for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++) {
+                for (int i = recs[s].ai - 1; i < recs[s].aj; i++) {
                     if (heavy[i] || recs[s].ih) {
                         const double mass = masses[i];
                         const double tmp = mass / CARBON_MASS;  // how many carbon-masses is this atom. todo: why is it?
@@ -90,7 +90,7 @@ void CpuRestraintForce::calc_restrseq(Context& ctx) {
             }
 
         } else if (recs[s].to_center == 2) {
-            for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++) {
+            for (int i = recs[s].ai - 1; i < recs[s].aj; i++) {
                 if (heavy[i] || recs[s].ih) {
                     const double mass = masses[i];
                     totmass += mass;
@@ -104,7 +104,7 @@ void CpuRestraintForce::calc_restrseq(Context& ctx) {
 
                 const double ener = 0.5 * k * r2;
                 add_energy(upres, ener);
-                for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++) {
+                for (int i = recs[s].ai - 1; i < recs[s].aj; i++) {
                     if (heavy[i] || recs[s].ih) {
                         add_force(dvelocities[i].x, k * d.x);
                         add_force(dvelocities[i].y, k * d.y);
@@ -113,7 +113,7 @@ void CpuRestraintForce::calc_restrseq(Context& ctx) {
                 }
             }
         } else {
-            for (int i = recs[s].ai - 1; i < recs[s].aj - 1; i++) {
+            for (int i = recs[s].ai - 1; i < recs[s].aj; i++) {
                 if (heavy[i] || recs[s].ih) {
                     d = coords[i] - coords_init[i];
                     const double r2 = norm2(d);
@@ -317,7 +317,7 @@ void CpuRestraintForce::calc_restrwall(Context& ctx) {
 
     for (int ir = 0; ir < data_.restrwall.n; ir++) {
         const double k = recs[ir].k;
-        for (int i = recs[ir].ai - 1; i < recs[ir].aj - 1; i++) {
+        for (int i = recs[ir].ai - 1; i < recs[ir].aj; i++) {
             if (heavy[i] || recs[ir].ih) {
                 coord_t d = coords[i] - ctx.topo.solvent_center;
 
